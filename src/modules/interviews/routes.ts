@@ -1,3 +1,5 @@
+import { summarize } from './analytics.js';
+import type { AnalyticsRow } from './analytics.js';
 import { randomUUID } from 'node:crypto';
 import { buildEvaluation } from './evaluation.js';
 import { Hono } from 'hono';
@@ -19,6 +21,7 @@ export async function ensureInterviewIndexes(db: Db) {
   await rows.createIndex({ userId: 1 }, { unique: true, partialFilterExpression: { active: true } });
   await rows.createIndex({ userId: 1, requestId: 1 }, { unique: true });
   await rows.createIndex({ userId: 1, createdAt: -1 });
+  await rows.createIndex({userId:1,_id:-1});
   await db.collection('interview_live_grants').createIndex({interviewId:1},{unique:true});
   await db.collection('interview_live_grants').createIndex({nextAllowed:1},{expireAfterSeconds:86400});
 }
@@ -43,6 +46,17 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     }
     throw new AppError(409,'INTERVIEW_CONFLICT','Interview changed. Refresh and try again');
   }
+  router.get('/interviews/history',session,async c=>{
+    const input=z.object({cursor:idSchema.optional(),limit:z.coerce.number().int().min(1).max(50).default(20)}).parse(c.req.query());
+    const userId=c.get('user').id;
+    const records=await rows.find({userId,status:{$in:['submitted','terminated']},...(input.cursor?{_id:{$lt:new ObjectId(input.cursor)}}:{})},{projection:{selection:1,status:1,createdAt:1,submittedAt:1,finishedAt:1,reason:1,'question.title':1,'evaluation.assessedScore':1,'evaluation.assessedMax':1}}).sort({_id:-1}).limit(input.limit+1).toArray();
+    const page=records.slice(0,input.limit);
+    return c.json({data:page.map(row=>({id:row._id.toHexString(),selection:row.selection,status:row.status,createdAt:row.createdAt,finishedAt:row.finishedAt??row.submittedAt??null,reason:row.reason,title:row.question?.title??null,score:row.evaluation&&row.evaluation.assessedMax>0?{value:row.evaluation.assessedScore,max:row.evaluation.assessedMax}:null})),nextCursor:records.length>input.limit?page.at(-1)?._id.toHexString()??null:null});
+  });
+  router.get('/interviews/analytics',session,async c=>{
+    const records=await rows.find<AnalyticsRow>({userId:c.get('user').id,status:{$in:['submitted','terminated']}},{projection:{selection:1,status:1,createdAt:1,submittedAt:1,finishedAt:1,'evaluation.evidence':1,'evaluation.assessedScore':1,'evaluation.assessedMax':1}}).sort({_id:-1}).limit(501).toArray();
+    return c.json({data:{...summarize(records.slice(0,500)),truncated:records.length>500,windowLimit:500}});
+  });
   router.get('/interviews/active', session, async c => {
     const row = await rows.findOne({ userId: c.get('user').id, active: true });
     const current = row ? await expire(row) : null;
@@ -153,7 +167,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     const row=await owned(c.req.param('id'),c.get('user').id);
     if(row.status==='submitted')return c.json({data:publicInterview(row)});
     if(row.status!=='followup'&&!(row.status==='active'&&row.selection.kind==='theory'))throw new AppError(409,'FINISH_UNAVAILABLE','Finish the coding round first');
-    return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,reason:'user_finished',submittedAt:row.submittedAt??new Date()})});
+    return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,finishedAt:new Date(),reason:'user_finished',submittedAt:row.submittedAt??new Date()})});
   });
   router.post('/interviews/:id/evaluate',session,async c=>{
     const row=await owned(c.req.param('id'),c.get('user').id);

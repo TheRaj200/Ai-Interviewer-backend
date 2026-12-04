@@ -17,6 +17,7 @@ export type Interview = {
   extensionUsed: boolean;
   draft?: string;
   submittedAt?: Date;
+  finishedAt?: Date;
   lastSeenAt?: Date;
   reconnectUsedMs?: number;
   evaluation?: Evaluation;
@@ -58,14 +59,14 @@ export function deadlineTransition(row: Interview, now: Date): Partial<Interview
   if (row.status === 'active' && row.selection.kind !== 'theory' && !row.extensionUsed && now.getTime() < row.deadline.getTime()+OFFER_MS) {
     return {status:'extension_offer',deadline:new Date(row.deadline.getTime()+OFFER_MS)};
   }
-  if(row.status==='followup')return {status:'submitted',active:false,reason:'followup_expired'};
+  if(row.status==='followup')return {status:'submitted',active:false,finishedAt:row.deadline,reason:'followup_expired'};
   if(row.selection.kind!=='theory'){
     const submittedAt=new Date(row.deadline.getTime()+(row.status==='active'&&!row.extensionUsed?OFFER_MS:0));
     const patch=lockCode(submittedAt,'auto_submitted');
     if(now.getTime()>=submittedAt.getTime()+FOLLOWUP_MS)return {...patch,status:'submitted',active:false,reason:'followup_expired'};
     return patch;
   }
-  return {status:'submitted',active:false,submittedAt:row.deadline,reason:'auto_submitted'};
+  return {status:'submitted',active:false,finishedAt:row.deadline,submittedAt:row.deadline,reason:'auto_submitted'};
 }
 
 export function reconnectTransition(row: Interview, now: Date): Partial<Interview> | null {
