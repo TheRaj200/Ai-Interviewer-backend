@@ -9,6 +9,7 @@ import { ZodError } from 'zod';
 import { AppError } from './core/errors.js';
 
 import type { Db } from 'mongodb';
+import { createQuestionRoutes } from './modules/questions/questions.js';
 import { createTopicRoutes } from './modules/topics/topics.js';
 import type { Auth } from './modules/auth/auth.js';
 
@@ -57,7 +58,10 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     });
   }
 
-  if (auth && options.db) app.route('/api/v1', createTopicRoutes(options.db, auth));
+  if (auth && options.db) {
+    app.route('/api/v1', createTopicRoutes(options.db, auth));
+    app.route('/api/v1', createQuestionRoutes(options.db, auth));
+  }
 
   app.get('/api/v1', (c) => c.json({ data: { version: 'v1' } }));
   app.notFound((c) => c.json({ error: { code: 'RESOURCE_NOT_FOUND', message: 'Endpoint not found', requestId: c.get('requestId') } }, 404));

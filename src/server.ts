@@ -4,6 +4,7 @@ import { parseEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
 import { createDatabase } from './infrastructure/database/mongodb.js';
 
+import { ensureQuestionIndexes } from './modules/questions/questions.js';
 import { ensureTopicIndexes } from './modules/topics/topics.js';
 import { createAuth } from './modules/auth/auth.js';
 
@@ -14,6 +15,7 @@ async function main() {
   try {
     await database.connect();
     await ensureTopicIndexes(database.db);
+    await ensureQuestionIndexes(database.db);
   } catch {
     await database.close();
     throw new Error('Database connection failed');
