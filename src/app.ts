@@ -20,7 +20,7 @@ import type { Auth } from './modules/auth/auth.js';
 import { requireSession, type AppContext } from './middleware/auth.js';
 import { createRateLimiter, requireTrustedOrigin } from './middleware/security.js';
 
-export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db; ai?: { ring: Keyring; model: string; adminKey?: string | undefined } }) {
+export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db; ai?: { ring: Keyring; model: string; adminKey?: string | undefined; liveModel?: string | undefined } }) {
   const app = new Hono<AppContext>();
 
   app.use('*', async (c, next) => {
@@ -68,7 +68,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     if (options.ai) {
       app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model));
       app.route('/api/v1', createAiRoutes(options.db, auth, options.ai.model, options.ai.adminKey));
-      app.route('/api/v1', createInterviewRoutes(options.db, auth, options.ai.ring, options.ai.model));
+      app.route('/api/v1', createInterviewRoutes(options.db, auth, options.ai.ring, options.ai.model, options.ai.liveModel));
     }
   }
 

@@ -5,6 +5,7 @@ import type { Auth } from '../auth/auth.js';
 import type { Keyring } from '../../infrastructure/encryption/credentials.js';
 import { requireSession, type AppContext } from '../../middleware/auth.js';
 import { AppError } from '../../core/errors.js';
+import { createLiveToken } from '../../infrastructure/ai/live.js';
 import { getGeminiKey } from '../credentials/credentials.js';
 import { generateInterviewQuestion, interviewSelection } from '../ai/generation.js';
 import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, publicInterview, type Interview } from './state.js';
@@ -16,8 +17,10 @@ export async function ensureInterviewIndexes(db: Db) {
   await rows.createIndex({ userId: 1 }, { unique: true, partialFilterExpression: { active: true } });
   await rows.createIndex({ userId: 1, requestId: 1 }, { unique: true });
   await rows.createIndex({ userId: 1, createdAt: -1 });
+  await db.collection('interview_live_grants').createIndex({interviewId:1},{unique:true});
+  await db.collection('interview_live_grants').createIndex({nextAllowed:1},{expireAfterSeconds:86400});
 }
-export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: string) {
+export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: string, liveModel?: string) {
   const router = new Hono<AppContext>();
   const rows = db.collection<Interview>('interviews');
   const session = requireSession(auth);
@@ -141,6 +144,27 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     if(row.status==='submitted')return c.json({data:publicInterview(row)});
     if(row.status!=='active'||row.selection.kind==='theory')throw new AppError(409,'SUBMISSION_UNAVAILABLE','Code submission is unavailable');
     return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,submittedAt:new Date(),reason:'user_submitted'})});
+  });
+  // Persist issuance reservation so concurrent requests and process restarts cannot bypass it.
+  const grants = db.collection<{ interviewId: ObjectId; nextAllowed: Date }>('interview_live_grants');
+  router.post('/interviews/:id/live-token',session,async c=>{
+    if(!liveModel)throw new AppError(503,'LIVE_NOT_CONFIGURED','Gemini Live is not configured');
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status!=='active'||row.selection.kind!=='theory'||!row.question)throw new AppError(409,'LIVE_NOT_ALLOWED','Voice is available only during an active theory interview');
+    const now=new Date();
+    const nextAllowed=new Date(now.getTime()+60_000);
+    try {
+      const reserved=await grants.updateOne({interviewId:row._id,nextAllowed:{$lte:now}},{$set:{nextAllowed},$setOnInsert:{interviewId:row._id}},{upsert:true});
+      if(!reserved.matchedCount&&!reserved.upsertedCount)throw new AppError(429,'AI_RATE_LIMITED','Voice token already requested');
+    } catch(error){
+      if(error instanceof MongoServerError&&error.code===11000)throw new AppError(429,'AI_RATE_LIMITED','Voice token already requested. Try again shortly');
+      throw error;
+    }
+    const key=await getGeminiKey(db,row.userId,ring);
+    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline);
+    const current=await owned(c.req.param('id'),row.userId);
+    if(current.status!=='active'||current.selection.kind!=='theory')throw new AppError(409,'LIVE_NOT_ALLOWED','Interview is no longer active');
+    return c.json({data:grant});
   });
   return router;
 }
