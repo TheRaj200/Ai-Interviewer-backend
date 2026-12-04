@@ -1,13 +1,18 @@
 # AI Interviewer Backend
 
-Hono API for interview preparation, practice questions and AI-led interviews.
+Hono API for interview preparation and AI-led interviews.
 
-## Stack
+## Local setup
 
-Node.js 24, TypeScript, Hono, native MongoDB driver, Zod, Pino and Better Auth (planned). Gemini uses user-provided credentials encrypted on the server.
+Use Node.js 24 and pnpm 10. Copy `.env.example` to `.env`, set the MongoDB connection and frontend origin, then run:
 
-## Development
+```sh
+pnpm install
+pnpm dev
+pnpm test
+pnpm build
+```
 
-The repository is being initialized. Authentication, interview execution and ranking are not yet available. Ranked interviews remain disabled until trusted evaluation and isolated code execution are verified.
+The lockfile must be generated and checked in before enabling frozen installs or deploying. The current foundation includes health/readiness routes, environment validation, request IDs, security headers, CORS, body limits and a native MongoDB connection. Better Auth, rate limiting, Gemini BYOK, interview execution and ranking are not implemented yet. Ranked interviews must remain unavailable until trusted evaluation and isolated execution are verified.
 
 Frontend: https://github.com/TheRaj200/Ai-Interviewer-frontend

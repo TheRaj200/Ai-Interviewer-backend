@@ -1,0 +1,40 @@
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { parseEnv } from './config/env.js';
+import { createLogger } from './core/logger.js';
+import { createDatabase } from './infrastructure/database/mongodb.js';
+
+async function main() {
+  const config = parseEnv(process.env);
+  const logger = createLogger(config.LOG_LEVEL);
+  const database = createDatabase(config);
+  try {
+    await database.connect();
+  } catch {
+    await database.close();
+    throw new Error('Database connection failed');
+  }
+  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready });
+  const server = serve({ fetch: app.fetch, port: config.PORT, hostname: '0.0.0.0' });
+  let closing = false;
+  function shutdown() {
+    if (closing) return;
+    closing = true;
+    const timer = setTimeout(() => process.exit(1), 10_000);
+    timer.unref();
+    server.close((error) => {
+      void database.close().then(() => {
+        clearTimeout(timer);
+        process.exit(error ? 1 : 0);
+      }).catch(() => process.exit(1));
+    });
+  }
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  logger.info({ port: config.PORT }, 'server started');
+}
+
+main().catch(() => {
+  console.error('Backend startup failed; check environment and database connectivity');
+  process.exit(1);
+});

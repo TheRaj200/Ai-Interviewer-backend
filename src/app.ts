@@ -1,0 +1,60 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
+import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
+import { randomUUID } from 'node:crypto';
+import type { Logger } from 'pino';
+import { ZodError } from 'zod';
+import { AppError } from './core/errors.js';
+
+type Context = { Variables: { requestId: string } };
+
+export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean> }) {
+  const app = new Hono<Context>();
+
+  app.use('*', async (c, next) => {
+    const requestId = randomUUID();
+    c.set('requestId', requestId);
+    c.header('X-Request-ID', requestId);
+    const started = performance.now();
+    await next();
+    options.logger.info({ requestId, method: c.req.method, status: c.res.status, durationMs: Math.round(performance.now() - started) }, 'request');
+  });
+  app.use('*', secureHeaders());
+  app.use('/api/*', cors({ origin: options.frontendOrigin, credentials: true, allowHeaders: ['Content-Type', 'Idempotency-Key'], exposeHeaders: ['X-Request-ID'] }));
+  app.use('/api/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+  app.use('/api/*', bodyLimit({
+    maxSize: 128 * 1024,
+    onError: () => { throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request payload too large'); },
+  }));
+
+  app.get('/health', (c) => c.json({ data: { status: 'ok' } }));
+  app.get('/ready', async (c) => {
+    if (!(await options.ready())) {
+      throw new AppError(503, 'DATABASE_UNAVAILABLE', 'Database unavailable');
+    }
+    return c.json({ data: { status: 'ready' } });
+  });
+
+  app.get('/api/v1', (c) => c.json({ data: { version: 'v1' } }));
+  app.notFound((c) => c.json({ error: { code: 'RESOURCE_NOT_FOUND', message: 'Endpoint not found', requestId: c.get('requestId') } }, 404));
+  app.onError((error, c) => {
+    const requestId = c.get('requestId');
+    if (error instanceof AppError) {
+      return c.json({ error: { code: error.code, message: error.message, requestId } }, error.status);
+    }
+    if (error instanceof ZodError) {
+      return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid input', requestId } }, 400);
+    }
+    if (error instanceof HTTPException && error.status < 500) {
+      return c.json({ error: { code: 'REQUEST_FAILED', message: 'Request rejected', requestId } }, error.status);
+    }
+    options.logger.error({ requestId, errorName: error.name }, 'request failed');
+    return c.json({ error: { code: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong', requestId } }, 500);
+  });
+  return app;
+}
