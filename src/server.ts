@@ -11,22 +11,38 @@ import { ensureQuestionIndexes } from './modules/questions/questions.js';
 import { ensureTopicIndexes } from './modules/topics/topics.js';
 import { createAuth } from './modules/auth/auth.js';
 
+let startupStage = 'environment validation';
+function safeErrorKind(error: unknown) {
+  const name = error instanceof Error ? error.name : '';
+  const allowed = ['MongoServerSelectionError','MongoServerError','MongoNetworkError','MongoParseError','MongoNetworkTimeoutError','SyntaxError','TypeError'];
+  const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number' ? error.code : undefined;
+  return { kind: allowed.includes(name) ? name : 'Error', code };
+}
 async function main() {
   const config = parseEnv(process.env);
   const logger = createLogger(config.LOG_LEVEL);
+  startupStage = 'AI_KEYRING validation';
   const ring = parseKeyring(config.AI_KEYRING, config.AI_KEY_VERSION);
+  startupStage = 'MongoDB URI parsing';
   const database = createDatabase(config);
   try {
+    startupStage = 'MongoDB connection and ping';
     await database.connect();
+    startupStage = 'topic indexes';
     await ensureTopicIndexes(database.db);
+    startupStage = 'question indexes';
     await ensureQuestionIndexes(database.db);
+    startupStage = 'credential indexes';
     await ensureCredentialIndexes(database.db);
+    startupStage = 'interview indexes';
     await ensureInterviewIndexes(database.db);
-  } catch {
-    await database.close();
-    throw new Error('Database connection failed');
+  } catch (error) {
+    await database.close().catch(() => undefined);
+    throw error;
   }
+  startupStage = 'authentication and application initialization';
   const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, ai: { ring, model: config.GEMINI_MODEL, adminKey: config.ADMIN_GEMINI_API_KEY }, auth: createAuth(config, database.db, database.client) });
+  startupStage = 'HTTP server startup';
   const server = serve({ fetch: app.fetch, port: config.PORT, hostname: '0.0.0.0' });
   let closing = false;
   function shutdown() {
@@ -46,7 +62,9 @@ async function main() {
   logger.info({ port: config.PORT }, 'server started');
 }
 
-main().catch(() => {
-  console.error('Backend startup failed; check environment and database connectivity');
+main().catch((error: unknown) => {
+  const details = safeErrorKind(error);
+  const envMessage = startupStage === 'environment validation' && error instanceof Error && /^Invalid environment variables: [A-Z_, ]+$/.test(error.message) ? error.message : undefined;
+  console.error('Backend startup failed', { stage: startupStage, ...details, ...(envMessage ? { message: envMessage } : {}) });
   process.exit(1);
 });
