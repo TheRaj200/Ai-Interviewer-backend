@@ -70,7 +70,8 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     app.route('/api/v1', createQuestionRoutes(options.db, auth));
     if (options.ai) {
       app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model));
-      app.route('/api/v1', createAiRoutes(options.db, auth, options.ai.model, options.ai.adminKey));
+      app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model, true));
+      app.route('/api/v1', createAiRoutes(options.db, auth, options.ai.model, options.ai.ring, options.ai.adminKey));
       app.route('/api/v1', createInterviewRoutes(options.db, auth, options.ai.ring, options.ai.model, options.ai.liveModel));
     }
   }

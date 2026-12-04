@@ -36,6 +36,11 @@ async function main() {
     await ensureQuestionIndexes(database.db);
     startupStage = 'credential indexes';
     await ensureCredentialIndexes(database.db);
+    if(config.BOOTSTRAP_ADMIN_EMAIL){
+      startupStage = 'admin bootstrap';
+      const result=await database.db.collection('users').updateOne({email:config.BOOTSTRAP_ADMIN_EMAIL.toLowerCase(),emailVerified:true},{$set:{role:'admin'}});
+      logger.info({matched:result.matchedCount,modified:result.modifiedCount},'admin bootstrap result');
+    }
     startupStage = 'interview indexes';
     await ensureInterviewIndexes(database.db);
     startupStage = 'leaderboard indexes';

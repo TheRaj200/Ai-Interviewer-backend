@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { MongoServerError, type Db } from 'mongodb';
 import { AppError } from '../../core/errors.js';
-import { requireSession, type AppContext } from '../../middleware/auth.js';
+import { requireSession, requireAdmin, type AppContext } from '../../middleware/auth.js';
 import type { Auth } from '../auth/auth.js';
 import { encryptCredential, decryptCredential, type EncryptedCredential, type Keyring } from '../../infrastructure/encryption/credentials.js';
 import { validateGeminiKey } from '../../infrastructure/ai/gemini.js';
@@ -12,17 +12,20 @@ const input = z.object({ apiKey: z.string().trim().min(20).max(256).regex(/^[A-Z
 
 export async function ensureCredentialIndexes(db: Db) {
   await db.collection<Credential>('ai_credentials').createIndex({ userId: 1, provider: 1 }, { unique: true });
+  await db.collection<Credential>('admin_ai_credentials').createIndex({ userId: 1, provider: 1 }, { unique: true });
 }
 
-export async function getGeminiKey(db: Db, userId: string, ring: Keyring) {
-  const row = await db.collection<Credential>('ai_credentials').findOne({ userId, provider: 'gemini' });
+export async function getGeminiKey(db: Db, userId: string, ring: Keyring, admin = false) {
+  const row = await db.collection<Credential>(admin?'admin_ai_credentials':'ai_credentials').findOne({ userId, provider: 'gemini' });
   if (!row) throw new AppError(409, 'AI_KEY_REQUIRED', 'Connect a Gemini API key first');
-  return decryptCredential(row, userId, ring);
+  return decryptCredential(row, admin?'admin:'+userId:userId, ring);
 }
 
-export function createCredentialRoutes(db: Db, auth: Auth, ring: Keyring, model: string) {
+export function createCredentialRoutes(db: Db, auth: Auth, ring: Keyring, model: string, admin = false) {
   const router = new Hono<AppContext>();
-  const store = db.collection<Credential>('ai_credentials');
+  const store = db.collection<Credential>(admin?'admin_ai_credentials':'ai_credentials');
+  const path=admin?'/admin/ai/credentials':'/ai/credentials';
+  if(admin){router.use(path,requireSession(auth),requireAdmin());router.use(path+'/*',requireSession(auth),requireAdmin());}
   const session = requireSession(auth);
   const attempts = new Map<string, { count: number; until: number }>();
   function limit(userId: string) {
@@ -40,11 +43,11 @@ export function createCredentialRoutes(db: Db, auth: Auth, ring: Keyring, model:
     const data = await auth.api.getSession({ headers });
     if (!data || Date.now() - new Date(data.session.createdAt).getTime() > 10 * 60_000) throw new AppError(403, 'REAUTH_REQUIRED', 'Sign in again before changing your API key');
   }
-  router.get('/ai/credentials', session, async c => {
+  router.get(path, session, async c => {
     const row = await store.findOne({ userId: c.get('user').id, provider: 'gemini' }, { projection: { updatedAt: 1 } });
     return c.json({ data: { connected: !!row, updatedAt: row?.updatedAt ?? null } });
   });
-  router.put('/ai/credentials', session, async c => {
+  router.put(path, session, async c => {
     const userId = c.get('user').id;
     await recent(c.req.raw.headers);
     limit(userId);
@@ -52,7 +55,7 @@ export function createCredentialRoutes(db: Db, auth: Auth, ring: Keyring, model:
     const filter = { userId, provider: 'gemini' as const };
     const old = await store.findOne(filter, { projection: { revision: 1 } });
     await validateGeminiKey(apiKey, model);
-    const encrypted = encryptCredential(apiKey, userId, ring);
+    const encrypted = encryptCredential(apiKey, admin?'admin:'+userId:userId, ring);
     const updatedAt = new Date();
     if (old) {
       const result = await store.updateOne({ ...filter, revision: old.revision }, { $set: { ...encrypted, updatedAt }, $inc: { revision: 1 } });
@@ -66,15 +69,15 @@ export function createCredentialRoutes(db: Db, auth: Auth, ring: Keyring, model:
     }
     return c.json({ data: { connected: true, updatedAt } });
   });
-  router.delete('/ai/credentials', session, async c => {
+  router.delete(path, session, async c => {
     await recent(c.req.raw.headers);
     await store.deleteOne({ userId: c.get('user').id, provider: 'gemini' });
     return c.json({ data: { connected: false } });
   });
-  router.post('/ai/credentials/validate', session, async c => {
+  router.post(path+'/validate', session, async c => {
     const userId = c.get('user').id;
     limit(userId);
-    await validateGeminiKey(await getGeminiKey(db, userId, ring), model);
+    await validateGeminiKey(await getGeminiKey(db, userId, ring, admin), model);
     return c.json({ data: { valid: true } });
   });
   return router;
