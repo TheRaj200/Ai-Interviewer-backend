@@ -4,6 +4,8 @@ import { parseEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
 import { createDatabase } from './infrastructure/database/mongodb.js';
 
+import { ensureCredentialIndexes } from './modules/credentials/credentials.js';
+import { parseKeyring } from './infrastructure/encryption/credentials.js';
 import { ensureQuestionIndexes } from './modules/questions/questions.js';
 import { ensureTopicIndexes } from './modules/topics/topics.js';
 import { createAuth } from './modules/auth/auth.js';
@@ -11,16 +13,18 @@ import { createAuth } from './modules/auth/auth.js';
 async function main() {
   const config = parseEnv(process.env);
   const logger = createLogger(config.LOG_LEVEL);
+  const ring = parseKeyring(config.AI_KEYRING, config.AI_KEY_VERSION);
   const database = createDatabase(config);
   try {
     await database.connect();
     await ensureTopicIndexes(database.db);
     await ensureQuestionIndexes(database.db);
+    await ensureCredentialIndexes(database.db);
   } catch {
     await database.close();
     throw new Error('Database connection failed');
   }
-  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, auth: createAuth(config, database.db, database.client) });
+  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, ai: { ring, model: config.GEMINI_MODEL }, auth: createAuth(config, database.db, database.client) });
   const server = serve({ fetch: app.fetch, port: config.PORT, hostname: '0.0.0.0' });
   let closing = false;
   function shutdown() {

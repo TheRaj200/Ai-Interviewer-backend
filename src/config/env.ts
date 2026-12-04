@@ -17,6 +17,9 @@ const schema = z.object({
   BETTER_AUTH_URL: z.string().url(),
   GOOGLE_CLIENT_ID: z.string().min(1),
   GOOGLE_CLIENT_SECRET: z.string().min(1),
+  AI_KEYRING: z.string().min(2),
+  AI_KEY_VERSION: z.coerce.number().int().positive().default(1),
+  GEMINI_MODEL: z.string().regex(/^gemini-[a-zA-Z0-9.-]+$/),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

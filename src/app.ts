@@ -8,6 +8,8 @@ import type { Logger } from 'pino';
 import { ZodError } from 'zod';
 import { AppError } from './core/errors.js';
 
+import { createCredentialRoutes } from './modules/credentials/credentials.js';
+import type { Keyring } from './infrastructure/encryption/credentials.js';
 import type { Db } from 'mongodb';
 import { createQuestionRoutes } from './modules/questions/questions.js';
 import { createTopicRoutes } from './modules/topics/topics.js';
@@ -16,7 +18,7 @@ import type { Auth } from './modules/auth/auth.js';
 import { requireSession, type AppContext } from './middleware/auth.js';
 import { createRateLimiter, requireTrustedOrigin } from './middleware/security.js';
 
-export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db }) {
+export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db; ai?: { ring: Keyring; model: string } }) {
   const app = new Hono<AppContext>();
 
   app.use('*', async (c, next) => {
@@ -61,6 +63,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
   if (auth && options.db) {
     app.route('/api/v1', createTopicRoutes(options.db, auth));
     app.route('/api/v1', createQuestionRoutes(options.db, auth));
+    if (options.ai) app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model));
   }
 
   app.get('/api/v1', (c) => c.json({ data: { version: 'v1' } }));
