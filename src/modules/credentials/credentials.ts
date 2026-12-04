@@ -8,7 +8,7 @@ import { encryptCredential, decryptCredential, type EncryptedCredential, type Ke
 import { validateGeminiKey } from '../../infrastructure/ai/gemini.js';
 
 type Credential = EncryptedCredential & { userId: string; provider: 'gemini'; updatedAt: Date; revision: number };
-const input = z.object({ apiKey: z.string().trim().min(20).max(256).regex(/^[A-Za-z0-9_-]+$/) }).strict();
+const input = z.object({ apiKey: z.string().trim().min(20).max(256).regex(/^[A-Za-z0-9_.-]+$/) }).strict();
 
 export async function ensureCredentialIndexes(db: Db) {
   await db.collection<Credential>('ai_credentials').createIndex({ userId: 1, provider: 1 }, { unique: true });
