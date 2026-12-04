@@ -8,12 +8,14 @@ import type { Logger } from 'pino';
 import { ZodError } from 'zod';
 import { AppError } from './core/errors.js';
 
+import type { Db } from 'mongodb';
+import { createTopicRoutes } from './modules/topics/topics.js';
 import type { Auth } from './modules/auth/auth.js';
 
 import { requireSession, type AppContext } from './middleware/auth.js';
 import { createRateLimiter, requireTrustedOrigin } from './middleware/security.js';
 
-export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth }) {
+export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db }) {
   const app = new Hono<AppContext>();
 
   app.use('*', async (c, next) => {
@@ -54,6 +56,8 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
       return c.json({ data: { id, name, email, image, role: role === 'admin' ? 'admin' : 'user' } });
     });
   }
+
+  if (auth && options.db) app.route('/api/v1', createTopicRoutes(options.db, auth));
 
   app.get('/api/v1', (c) => c.json({ data: { version: 'v1' } }));
   app.notFound((c) => c.json({ error: { code: 'RESOURCE_NOT_FOUND', message: 'Endpoint not found', requestId: c.get('requestId') } }, 404));
