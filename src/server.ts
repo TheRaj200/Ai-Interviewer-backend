@@ -24,7 +24,7 @@ async function main() {
     await database.close();
     throw new Error('Database connection failed');
   }
-  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, ai: { ring, model: config.GEMINI_MODEL }, auth: createAuth(config, database.db, database.client) });
+  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, ai: { ring, model: config.GEMINI_MODEL, adminKey: config.ADMIN_GEMINI_API_KEY }, auth: createAuth(config, database.db, database.client) });
   const server = serve({ fetch: app.fetch, port: config.PORT, hostname: '0.0.0.0' });
   let closing = false;
   function shutdown() {
