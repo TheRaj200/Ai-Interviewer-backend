@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { buildEvaluation } from './evaluation.js';
 import { Hono } from 'hono';
 import { ObjectId, MongoServerError, type Db, type WithId } from 'mongodb';
 import { z } from 'zod';
@@ -7,7 +9,7 @@ import { requireSession, type AppContext } from '../../middleware/auth.js';
 import { AppError } from '../../core/errors.js';
 import { createLiveToken } from '../../infrastructure/ai/live.js';
 import { getGeminiKey } from '../credentials/credentials.js';
-import { generateInterviewQuestion, interviewSelection } from '../ai/generation.js';
+import { generateInterviewQuestion, interviewSelection, reviewSubmittedCode } from '../ai/generation.js';
 import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
@@ -25,6 +27,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
   const rows = db.collection<Interview>('interviews');
   const session = requireSession(auth);
   let generating = 0;
+  let evaluating = 0;
   async function expire(row: WithId<Interview>): Promise<WithId<Interview>> {
     for (let attempt=0; attempt<4; attempt++) {
       const now = new Date();
@@ -151,6 +154,28 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     if(row.status==='submitted')return c.json({data:publicInterview(row)});
     if(row.status!=='followup'&&!(row.status==='active'&&row.selection.kind==='theory'))throw new AppError(409,'FINISH_UNAVAILABLE','Finish the coding round first');
     return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,reason:'user_finished',submittedAt:row.submittedAt??new Date()})});
+  });
+  router.post('/interviews/:id/evaluate',session,async c=>{
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status!=='submitted'||!row.question)throw new AppError(409,'EVALUATION_UNAVAILABLE','Finish the interview first');
+    if(row.evaluation)return c.json({data:row.evaluation});
+    if(evaluating>=4)throw new AppError(429,'AI_BUSY','Evaluation is busy. Try again shortly');
+    const now=new Date();const leaseId=randomUUID();
+    evaluating++;
+    try{
+      const reserved=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted',evaluation:{$exists:false},$or:[{evaluationLeaseUntil:{$exists:false}},{evaluationLeaseUntil:{$lte:now}}]},{$set:{evaluationLeaseId:leaseId,evaluationLeaseUntil:new Date(now.getTime()+45000)}},{returnDocument:'after'});
+      if(!reserved)throw new AppError(409,'EVALUATION_PENDING','Evaluation already requested. Refresh and retry');
+      try{
+        const code=reserved.draft??'';
+        const review=reserved.selection.kind==='theory'||!code.trim()?null:await reviewSubmittedCode(await getGeminiKey(db,row.userId,ring),reserved.model,reserved.selection,row.question,code,c.req.raw.signal);
+        const evaluation=buildEvaluation(review);
+        const result=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted',evaluationLeaseId:leaseId,evaluation:{$exists:false}},{$set:{evaluation},$unset:{evaluationLeaseId:'',evaluationLeaseUntil:''},$inc:{revision:1}},{returnDocument:'after'});
+        if(!result)throw new AppError(409,'EVALUATION_CONFLICT','Evaluation changed. Refresh');
+        return c.json({data:evaluation});
+      }finally{
+        await rows.updateOne({_id:row._id,userId:row.userId,evaluationLeaseId:leaseId},{$unset:{evaluationLeaseId:'',evaluationLeaseUntil:''}});
+      }
+    }finally{evaluating--;}
   });
   // Persist issuance reservation so concurrent requests and process restarts cannot bypass it.
   const grants = db.collection<{ interviewId: ObjectId; nextAllowed: Date }>('interview_live_grants');

@@ -1,3 +1,4 @@
+import type { Evaluation } from './evaluation.js';
 import type { z } from 'zod';
 import type { interviewSelection, interviewContent } from '../ai/generation.js';
 
@@ -18,6 +19,9 @@ export type Interview = {
   submittedAt?: Date;
   lastSeenAt?: Date;
   reconnectUsedMs?: number;
+  evaluation?: Evaluation;
+  evaluationLeaseUntil?: Date;
+  evaluationLeaseId?: string;
 };
 export function durationMs(selection: Interview['selection']) {
   return (selection.kind === 'theory' ? 10 : selection.difficulty === 'hard' ? 20 : 10) * 60_000;
@@ -32,6 +36,7 @@ export function publicInterview(row: Interview & { _id: { toHexString(): string 
     extensionUsed: row.extensionUsed, reason: row.reason,
     draft: row.active ? row.draft ?? '' : undefined,
     question: (row.status === 'active' || row.status === 'extension_offer' || row.status === 'followup') && row.question ? { title: row.question.title, prompt: row.question.prompt, samples: row.question.samples ?? [] } : null,
+    evaluation: row.status==='submitted'?row.evaluation??null:null,
     ranked: false,
   };
 }
