@@ -18,7 +18,7 @@ describe('Interview state', () => {
   });
   it('never exposes private answers or rubric', () => {
     const view=publicInterview(row,now);
-    expect(view.question).toEqual({title:'Question',prompt:'Prompt'});
+    expect(view.question).toEqual({title:'Question',prompt:'Prompt',samples:[]});
     expect(JSON.stringify(view)).not.toContain('Secret');
     expect(JSON.stringify(view)).not.toContain('Private');
     expect(view.ranked).toBe(false);
@@ -40,4 +40,11 @@ describe('Coding lifecycle',()=>{
    expect(reconnectTransition({...row,lastSeenAt:now},new Date(now.getTime()+41000))?.status).toBe('terminated');
    expect(reconnectTransition({...row,lastSeenAt:now,reconnectUsedMs:55000},new Date(now.getTime()+16000))?.status).toBe('terminated');
  });
+});
+
+it('exposes sample cases but never hidden test cases',()=>{
+ const view=publicInterview({...row,question:{...row.question!,samples:[{input:'1',expected:'2'}],hiddenTests:[{input:'12345678',expected:'87654321'}]}});
+ expect(view.question?.samples).toEqual([{input:'1',expected:'2'}]);
+ expect(JSON.stringify(view)).not.toContain('12345678');
+ expect(JSON.stringify(view)).not.toContain('hiddenTests');
 });

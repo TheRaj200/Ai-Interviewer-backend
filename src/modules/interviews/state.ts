@@ -31,7 +31,7 @@ export function publicInterview(row: Interview & { _id: { toHexString(): string 
     revision: row.revision, deadline: row.deadline, serverNow: now,
     extensionUsed: row.extensionUsed, reason: row.reason,
     draft: row.active ? row.draft ?? '' : undefined,
-    question: (row.status === 'active' || row.status === 'extension_offer') && row.question ? { title: row.question.title, prompt: row.question.prompt } : null,
+    question: (row.status === 'active' || row.status === 'extension_offer') && row.question ? { title: row.question.title, prompt: row.question.prompt, samples: row.question.samples ?? [] } : null,
     ranked: false,
   };
 }
