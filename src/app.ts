@@ -6,6 +6,7 @@ import { HTTPException } from 'hono/http-exception';
 import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import { ZodError } from 'zod';
+import { recordError } from './core/error-events.js';
 import { AppError } from './core/errors.js';
 
 import { createLeaderboardRoutes } from './modules/leaderboard/routes.js';
@@ -76,9 +77,10 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
 
   app.get('/api/v1', (c) => c.json({ data: { version: 'v1' } }));
   app.notFound((c) => c.json({ error: { code: 'RESOURCE_NOT_FOUND', message: 'Endpoint not found', requestId: c.get('requestId') } }, 404));
-  app.onError((error, c) => {
+  app.onError(async (error, c) => {
     const requestId = c.get('requestId');
     if (error instanceof AppError) {
+      if(error.diagnostic||error.status>=500)await recordError(options.db,options.logger,{requestId,method:c.req.method,route:c.req.routePath,status:error.status,code:error.code,...(error.diagnostic?{provider:error.diagnostic}:{})});
       return c.json({ error: { code: error.code, message: error.message, requestId } }, error.status);
     }
     if (error instanceof ZodError) {
@@ -87,7 +89,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     if (error instanceof HTTPException && error.status < 500) {
       return c.json({ error: { code: 'REQUEST_FAILED', message: 'Request rejected', requestId } }, error.status);
     }
-    options.logger.error({ requestId, errorName: error.name }, 'request failed');
+    await recordError(options.db,options.logger,{requestId,method:c.req.method,route:c.req.routePath,status:500,code:'INTERNAL_SERVER_ERROR'});
     return c.json({ error: { code: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong', requestId } }, 500);
   });
   return app;

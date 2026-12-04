@@ -4,6 +4,7 @@ import { parseEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
 import { createDatabase } from './infrastructure/database/mongodb.js';
 
+import { ensureErrorEventIndexes } from './core/error-events.js';
 import { ensureLeaderboardIndexes } from './modules/leaderboard/ledger.js';
 import { ensureInterviewIndexes } from './modules/interviews/routes.js';
 import { ensureCredentialIndexes } from './modules/credentials/credentials.js';
@@ -39,6 +40,8 @@ async function main() {
     await ensureInterviewIndexes(database.db);
     startupStage = 'leaderboard indexes';
     await ensureLeaderboardIndexes(database.db);
+    startupStage = 'error event indexes';
+    await ensureErrorEventIndexes(database.db);
   } catch (error) {
     await database.close().catch(() => undefined);
     throw error;

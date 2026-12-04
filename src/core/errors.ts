@@ -5,6 +5,7 @@ export class AppError extends Error {
     readonly status: ContentfulStatusCode,
     readonly code: string,
     message: string,
+    readonly diagnostic?: { provider: 'gemini'; stage: 'list_models' | 'get_model'; upstreamStatus: number; reason: string; model: string },
   ) {
     super(message);
     this.name = 'AppError';
