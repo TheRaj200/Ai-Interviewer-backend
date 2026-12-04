@@ -8,6 +8,7 @@ import type { Auth } from '../auth/auth.js';
 const difficulty = z.enum(['easy', 'medium', 'hard']);
 const kind = z.enum(['theory', 'coding', 'debugging']);
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
+export const practiceCase=z.object({input:z.string().min(1).max(2000),expected:z.string().min(1).max(2000)}).strict();
 export const questionInput = z.object({
   topicSlug: z.string().min(1).max(60).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   title: z.string().trim().min(1).max(160),
@@ -15,8 +16,31 @@ export const questionInput = z.object({
   answer: z.string().trim().min(1).max(20000),
   difficulty,
   kind,
+  samples:z.array(practiceCase).max(3).optional(),
+  hiddenTests:z.array(practiceCase).max(5).optional(),
 }).strict();
 type Content = z.infer<typeof questionInput>;
+function canonical(value:unknown):string{
+ if(value===null||typeof value!=='object')return JSON.stringify(value);
+ if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+ const obj=value as Record<string,unknown>;
+ return '{'+Object.keys(obj).sort().map(k=>JSON.stringify(k)+':'+canonical(obj[k])).join(',')+'}';
+}
+export function validatePracticeCases(content:Content){
+ const cases=[...(content.samples??[]),...(content.hiddenTests??[])];
+ if(content.kind==='theory'&&cases.length)throw new AppError(422,'INVALID_TEST_CASES','Theory questions cannot contain test cases');
+ const seen=new Set<string>();
+ for(const item of cases){
+  try{
+   const key=canonical(JSON.parse(item.input));canonical(JSON.parse(item.expected));
+   if(seen.has(key))throw new Error('duplicate');seen.add(key);
+  }catch{throw new AppError(422,'INVALID_TEST_CASES','Test cases must contain valid JSON and distinct inputs');}
+ }
+}
+export function publicPractice(published:Content & {version:number;publishedAt:Date}){
+ const {topicSlug,title,prompt,answer,difficulty,kind,version,publishedAt}=published;
+ return {topicSlug,title,prompt,answer,difficulty,kind,version,publishedAt,samples:published.samples??[]};
+}
 type Question = {
   draft: Content;
   revision: number;
@@ -82,7 +106,7 @@ export function createQuestionRoutes(db: Db, auth: Auth) {
     const id = new ObjectId(idSchema.parse(c.req.param('id')));
     const row = await questions.findOne({ _id: id, archived: false, 'published.topicSlug': { $in: await activeSlugs() } }, { projection: { published: 1 } });
     if (!row?.published) throw new AppError(404, 'QUESTION_NOT_FOUND', 'Question not found');
-    return c.json({ data: { id: row._id.toHexString(), ...row.published } });
+    return c.json({ data: { id: row._id.toHexString(), ...publicPractice(row.published) } });
   });
 
   router.get('/admin/questions', session, admin, async (c) => {
@@ -95,6 +119,7 @@ export function createQuestionRoutes(db: Db, auth: Auth) {
 
   router.post('/admin/questions', session, admin, async (c) => {
     const draft = questionInput.parse(await c.req.json());
+    validatePracticeCases(draft);
     await requireTopic(draft.topicSlug);
     const row: Question = { draft, revision: 1, published: null, archived: false, createdBy: c.get('user').id, updatedAt: new Date() };
     const result = await questions.insertOne(row);
@@ -104,6 +129,7 @@ export function createQuestionRoutes(db: Db, auth: Auth) {
   router.put('/admin/questions/:id/draft', session, admin, async (c) => {
     const id = new ObjectId(idSchema.parse(c.req.param('id')));
     const input = editInput.parse(await c.req.json());
+    validatePracticeCases(input.content);
     await requireTopic(input.content.topicSlug);
     const row = await questions.findOneAndUpdate({ _id: id, revision: input.expectedRevision, archived: false },
       { $set: { draft: input.content, updatedAt: new Date() }, $inc: { revision: 1 } }, { returnDocument: 'after' });
@@ -116,6 +142,7 @@ export function createQuestionRoutes(db: Db, auth: Auth) {
     const input = publishInput.parse(await c.req.json());
     const row = await questions.findOne({ _id: id, revision: input.expectedRevision, archived: false });
     if (!row) throw new AppError(409, 'QUESTION_CONFLICT', 'Question changed or is unavailable');
+    validatePracticeCases(row.draft);
     await requireTopic(row.draft.topicSlug);
     const published = { ...row.draft, version: (row.published?.version ?? 0) + 1, publishedAt: new Date() };
     const updated = await questions.findOneAndUpdate({ _id: id, revision: input.expectedRevision, archived: false },
