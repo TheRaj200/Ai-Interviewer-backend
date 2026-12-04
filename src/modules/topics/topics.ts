@@ -52,7 +52,12 @@ export function createTopicRoutes(db: Db, auth: Auth) {
   router.patch('/admin/topics/:slug', requireSession(auth), requireAdmin(), async (c) => {
     const id = slug.parse(c.req.param('slug'));
     const changes = topicPatch.parse(await c.req.json());
-    const topic = await topics.findOneAndUpdate({ slug: id }, { $set: { ...changes, updatedAt: new Date() } }, { returnDocument: 'after', projection });
+    const update: Partial<Topic> = { updatedAt: new Date() };
+    if (changes.name !== undefined) update.name = changes.name;
+    if (changes.description !== undefined) update.description = changes.description;
+    if (changes.order !== undefined) update.order = changes.order;
+    if (changes.active !== undefined) update.active = changes.active;
+    const topic = await topics.findOneAndUpdate({ slug: id }, { $set: update }, { returnDocument: 'after', projection });
     if (!topic) throw new AppError(404, 'TOPIC_NOT_FOUND', 'Topic not found');
     return c.json({ data: topic });
   });
