@@ -15,6 +15,7 @@ export function createAuth(config: Config, db: Db, client: MongoClient) {
     user: {
       modelName: 'users',
       additionalFields: {
+        suspended: { type: 'boolean', required: false, defaultValue: false, input: false },
         role: { type: 'string', required: false, defaultValue: 'user', input: false },
       },
     },

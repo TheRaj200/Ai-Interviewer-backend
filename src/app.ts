@@ -15,7 +15,7 @@ import { createInterviewRoutes } from './modules/interviews/routes.js';
 import { createAiRoutes } from './modules/ai/routes.js';
 import { createCredentialRoutes } from './modules/credentials/credentials.js';
 import type { Keyring } from './infrastructure/encryption/credentials.js';
-import type { Db } from 'mongodb';
+import type { Db, MongoClient } from 'mongodb';
 import { createQuestionRoutes } from './modules/questions/questions.js';
 import { createTopicRoutes } from './modules/topics/topics.js';
 import type { Auth } from './modules/auth/auth.js';
@@ -23,7 +23,7 @@ import type { Auth } from './modules/auth/auth.js';
 import { requireSession, type AppContext } from './middleware/auth.js';
 import { createRateLimiter, requireTrustedOrigin } from './middleware/security.js';
 
-export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db; ai?: { ring: Keyring; model: string; adminKey?: string | undefined; liveModel?: string | undefined } }) {
+export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth; db?: Db; client?: MongoClient; ai?: { ring: Keyring; model: string; adminKey?: string | undefined; liveModel?: string | undefined } }) {
   const app = new Hono<AppContext>();
 
   app.use('*', async (c, next) => {
@@ -66,7 +66,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
   }
 
   if (auth && options.db) {
-    app.route('/api/v1', createMonitoringRoutes(options.db, auth));
+    app.route('/api/v1', createMonitoringRoutes(options.db, auth, options.client));
     app.route('/api/v1', createLeaderboardRoutes(auth));
     app.route('/api/v1', createTopicRoutes(options.db, auth));
     app.route('/api/v1', createQuestionRoutes(options.db, auth));

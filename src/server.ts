@@ -55,7 +55,7 @@ async function main() {
     throw error;
   }
   startupStage = 'authentication and application initialization';
-  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, ai: { ring, model: config.GEMINI_MODEL, adminKey: config.ADMIN_GEMINI_API_KEY, liveModel: config.GEMINI_LIVE_MODEL }, auth: createAuth(config, database.db, database.client) });
+  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, db: database.db, client: database.client, ai: { ring, model: config.GEMINI_MODEL, adminKey: config.ADMIN_GEMINI_API_KEY, liveModel: config.GEMINI_LIVE_MODEL }, auth: createAuth(config, database.db, database.client) });
   startupStage = 'HTTP server startup';
   const server = serve({ fetch: app.fetch, port: config.PORT, hostname: '0.0.0.0' });
   let closing = false;

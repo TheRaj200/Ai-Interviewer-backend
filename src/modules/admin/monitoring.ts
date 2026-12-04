@@ -1,5 +1,6 @@
 import {Hono} from 'hono';
-import {ObjectId,type Db,type Filter,type Document} from 'mongodb';
+import {ObjectId,type Db,type Filter,type Document,type MongoClient} from 'mongodb';
+import {AppError} from '../../core/errors.js';
 import {z} from 'zod';
 import type {Auth} from '../auth/auth.js';
 import {requireSession,requireAdmin,type AppContext} from '../../middleware/auth.js';
@@ -8,6 +9,7 @@ const pageSchema=z.object({cursor:z.string().regex(/^[a-f0-9]{24}$/i).optional()
 const statuses=['generating','active','extension_offer','followup','submitted','terminated'] as const;
 const requestIdSchema=z.string().uuid();
 export async function ensureMonitoringIndexes(db:Db){
+ await db.collection('audit_logs').createIndex({createdAt:1},{expireAfterSeconds:7776000});
  await db.collection('interviews').createIndex({active:1,deadline:1});
  await db.collection('interviews').createIndex({status:1,_id:-1});
 }
@@ -16,7 +18,7 @@ async function page(db:Db,name:string,filter:Filter<Document>,projection:Documen
  const data=rows.slice(0,query.limit);
  return {data,nextCursor:rows.length>query.limit?data.at(-1)?._id.toHexString()??null:null};
 }
-export function createMonitoringRoutes(db:Db,auth:Auth){
+export function createMonitoringRoutes(db:Db,auth:Auth,client?:MongoClient){
  const router=new Hono<AppContext>();
  const session=requireSession(auth),admin=requireAdmin();
  router.get('/admin/dashboard',session,admin,async c=>{
@@ -34,7 +36,37 @@ export function createMonitoringRoutes(db:Db,auth:Auth){
  });
  router.get('/admin/users',session,admin,async c=>{
   const q=pageSchema.parse(c.req.query());
-  return c.json(await page(db,'users',{}, {name:1,email:1,emailVerified:1,role:1,createdAt:1},q));
+  return c.json(await page(db,'users',{}, {name:1,email:1,emailVerified:1,role:1,suspended:1,createdAt:1},q));
+ });
+ router.patch('/admin/users/:id/status',session,admin,async c=>{
+  if(!client)throw new AppError(503,'ADMIN_WRITE_UNAVAILABLE','Account management unavailable');
+  const id=z.string().regex(/^[a-f0-9]{24}$/i).parse(c.req.param('id'));
+  const input=z.object({suspended:z.boolean(),expectedSuspended:z.boolean()}).strict().parse(await c.req.json());
+  const actorId=c.get('user').id;
+  if(id.toLowerCase()===actorId.toLowerCase())throw new AppError(403,'SELF_MODIFICATION','Cannot suspend your own account');
+  const tx=client.startSession();
+  try{
+   await tx.withTransaction(async()=>{
+    const users=db.collection('users');
+    const target=await users.findOne({_id:new ObjectId(id)},{session:tx,projection:{role:1,suspended:1}});
+    if(!target)throw new AppError(404,'USER_NOT_FOUND','Account not found');
+    if(target.role==='admin')throw new AppError(403,'ADMIN_PROTECTED','Administrator accounts are protected');
+    if((target.suspended===true)!==input.expectedSuspended)throw new AppError(409,'ACCOUNT_CONFLICT','Account status changed. Refresh and retry');
+    if(input.expectedSuspended===input.suspended)return;
+    const updated=await users.updateOne({_id:target._id,role:{$ne:'admin'},...(input.expectedSuspended?{suspended:true}:{suspended:{$ne:true}})},{$set:{suspended:input.suspended}},{session:tx});
+    if(!updated.matchedCount)throw new AppError(409,'ACCOUNT_CONFLICT','Account status changed. Refresh and retry');
+    if(input.suspended){
+     await db.collection('sessions').deleteMany({userId:{$in:[id,new ObjectId(id)]}},{session:tx});
+     await db.collection('interviews').updateMany({userId:id,active:true},{$set:{active:false,status:'terminated',reason:'account_suspended',question:null,draft:''},$inc:{revision:1}},{session:tx});
+    }
+    await db.collection('audit_logs').insertOne({actorId,targetId:id,action:input.suspended?'user_suspended':'user_restored',requestId:c.get('requestId'),createdAt:new Date()},{session:tx});
+   });
+  }finally{await tx.endSession();}
+  return c.json({data:{suspended:input.suspended}});
+ });
+ router.get('/admin/audit-logs',session,admin,async c=>{
+  const q=pageSchema.parse(c.req.query());
+  return c.json(await page(db,'audit_logs',{createdAt:{$gte:new Date(Date.now()-7776000000)}},{actorId:1,targetId:1,action:1,requestId:1,createdAt:1},q));
  });
  router.get('/admin/interviews',session,admin,async c=>{
   const q=pageSchema.extend({status:z.enum(statuses).optional()}).parse(c.req.query());
