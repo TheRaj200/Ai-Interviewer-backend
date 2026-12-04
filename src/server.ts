@@ -4,6 +4,8 @@ import { parseEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
 import { createDatabase } from './infrastructure/database/mongodb.js';
 
+import { createAuth } from './modules/auth/auth.js';
+
 async function main() {
   const config = parseEnv(process.env);
   const logger = createLogger(config.LOG_LEVEL);
@@ -14,7 +16,7 @@ async function main() {
     await database.close();
     throw new Error('Database connection failed');
   }
-  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready });
+  const app = createApp({ frontendOrigin: config.FRONTEND_URL, logger, ready: database.ready, auth: createAuth(config, database.db, database.client) });
   const server = serve({ fetch: app.fetch, port: config.PORT, hostname: '0.0.0.0' });
   let closing = false;
   function shutdown() {
