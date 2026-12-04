@@ -10,10 +10,11 @@ import { AppError } from './core/errors.js';
 
 import type { Auth } from './modules/auth/auth.js';
 
-type Context = { Variables: { requestId: string } };
+import { requireSession, type AppContext } from './middleware/auth.js';
+import { createRateLimiter, requireTrustedOrigin } from './middleware/security.js';
 
 export function createApp(options: { frontendOrigin: string; logger: Logger; ready: () => Promise<boolean>; auth?: Auth }) {
-  const app = new Hono<Context>();
+  const app = new Hono<AppContext>();
 
   app.use('*', async (c, next) => {
     const requestId = randomUUID();
@@ -34,6 +35,9 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     onError: () => { throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request payload too large'); },
   }));
 
+  app.use('/api/v1/*', requireTrustedOrigin(options.frontendOrigin));
+  app.use('/api/v1/*', createRateLimiter());
+
   app.get('/health', (c) => c.json({ data: { status: 'ok' } }));
   app.get('/ready', async (c) => {
     if (!(await options.ready())) {
@@ -45,10 +49,8 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
   const auth = options.auth;
   if (auth) {
     app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
-    app.get('/api/v1/me', async (c) => {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
-      if (!session) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
-      const { id, name, email, image, role } = session.user;
+    app.get('/api/v1/me', requireSession(auth), (c) => {
+      const { id, name, email, image, role } = c.get('user');
       return c.json({ data: { id, name, email, image, role: role === 'admin' ? 'admin' : 'user' } });
     });
   }
