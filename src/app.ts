@@ -9,6 +9,7 @@ import { ZodError } from 'zod';
 import { recordError } from './core/error-events.js';
 import { AppError } from './core/errors.js';
 
+import { createMonitoringRoutes } from './modules/admin/monitoring.js';
 import { createLeaderboardRoutes } from './modules/leaderboard/routes.js';
 import { createInterviewRoutes } from './modules/interviews/routes.js';
 import { createAiRoutes } from './modules/ai/routes.js';
@@ -65,6 +66,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
   }
 
   if (auth && options.db) {
+    app.route('/api/v1', createMonitoringRoutes(options.db, auth));
     app.route('/api/v1', createLeaderboardRoutes(auth));
     app.route('/api/v1', createTopicRoutes(options.db, auth));
     app.route('/api/v1', createQuestionRoutes(options.db, auth));
