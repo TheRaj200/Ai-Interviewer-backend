@@ -5,7 +5,7 @@ export type Interview = {
   userId: string;
   requestId: string;
   selection: z.infer<typeof interviewSelection>;
-  status: 'generating' | 'active' | 'terminated';
+  status: 'generating' | 'active' | 'extension_offer' | 'submitted' | 'terminated';
   active: boolean;
   revision: number;
   question: z.infer<typeof interviewContent> | null;
@@ -14,6 +14,10 @@ export type Interview = {
   deadline: Date;
   reason: string | null;
   extensionUsed: boolean;
+  draft?: string;
+  submittedAt?: Date;
+  lastSeenAt?: Date;
+  reconnectUsedMs?: number;
 };
 export function durationMs(selection: Interview['selection']) {
   return (selection.kind === 'theory' ? 10 : selection.difficulty === 'hard' ? 20 : 10) * 60_000;
@@ -26,7 +30,31 @@ export function publicInterview(row: Interview & { _id: { toHexString(): string 
     id: row._id.toHexString(), selection: row.selection, status: row.status,
     revision: row.revision, deadline: row.deadline, serverNow: now,
     extensionUsed: row.extensionUsed, reason: row.reason,
-    question: row.status === 'active' && row.question ? { title: row.question.title, prompt: row.question.prompt } : null,
+    draft: row.active ? row.draft ?? '' : undefined,
+    question: (row.status === 'active' || row.status === 'extension_offer') && row.question ? { title: row.question.title, prompt: row.question.prompt } : null,
     ranked: false,
   };
+}
+
+export const OFFER_MS = 30_000;
+export const EXTENSION_MS = 10 * 60_000;
+export const HEARTBEAT_MS = 10_000;
+export const RECONNECT_MS = 30_000;
+export const TOTAL_RECONNECT_MS = 60_000;
+
+export function deadlineTransition(row: Interview, now: Date): Partial<Interview> | null {
+  if (!row.active || !expired(row, now)) return null;
+  if (row.status === 'generating') return {active:false,status:'terminated',reason:'generation_expired',question:null,draft:''};
+  if (row.status === 'active' && row.selection.kind !== 'theory' && !row.extensionUsed && now.getTime() < row.deadline.getTime()+OFFER_MS) {
+    return {status:'extension_offer',deadline:new Date(row.deadline.getTime()+OFFER_MS)};
+  }
+  return {status:'submitted',active:false,submittedAt:row.deadline,reason:'auto_submitted'};
+}
+
+export function reconnectTransition(row: Interview, now: Date): Partial<Interview> | null {
+  if (!row.active || !row.lastSeenAt || row.status === 'generating') return null;
+  const gap = Math.max(0,now.getTime()-row.lastSeenAt.getTime()-HEARTBEAT_MS);
+  const total = (row.reconnectUsedMs ?? 0)+gap;
+  if (gap>RECONNECT_MS || total>TOTAL_RECONNECT_MS) return {status:'terminated',active:false,reason:'connection_lost',question:null,draft:''};
+  return {lastSeenAt:now,reconnectUsedMs:total};
 }

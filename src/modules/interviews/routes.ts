@@ -7,7 +7,7 @@ import { requireSession, type AppContext } from '../../middleware/auth.js';
 import { AppError } from '../../core/errors.js';
 import { getGeminiKey } from '../credentials/credentials.js';
 import { generateInterviewQuestion, interviewSelection } from '../ai/generation.js';
-import { durationMs, expired, publicInterview, type Interview } from './state.js';
+import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
 const startSchema = interviewSelection.extend({ requestId: z.string().uuid() }).strict();
@@ -23,10 +23,19 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
   const session = requireSession(auth);
   let generating = 0;
   async function expire(row: WithId<Interview>): Promise<WithId<Interview>> {
-    if (!row.active || !expired(row, new Date())) return row;
-    const updated = await rows.findOneAndUpdate({ _id: row._id, userId: row.userId, active: true, revision: row.revision },
-      { $set: { active: false, status: 'terminated', reason: 'deadline_expired', question: null }, $inc: { revision: 1 } }, { returnDocument: 'after' });
-    return updated ?? await rows.findOne({ _id: row._id, userId: row.userId }) ?? row;
+    for (let attempt=0; attempt<4; attempt++) {
+      const now = new Date();
+      const reconnect = reconnectTransition(row, now);
+      const change = reconnect?.status === 'terminated' ? reconnect : deadlineTransition(row, now);
+      if (!change) return row;
+      const updated = await rows.findOneAndUpdate({ _id: row._id, userId: row.userId, active: true, revision: row.revision },
+        { $set: change, $inc: { revision: 1 } }, { returnDocument: 'after' });
+      if (updated) return updated;
+      const latest = await rows.findOne({ _id: row._id, userId: row.userId });
+      if (!latest) throw new AppError(404,'INTERVIEW_NOT_FOUND','Interview not found');
+      row = latest;
+    }
+    throw new AppError(409,'INTERVIEW_CONFLICT','Interview changed. Refresh and try again');
   }
   router.get('/interviews/active', session, async c => {
     const row = await rows.findOne({ userId: c.get('user').id, active: true });
@@ -65,7 +74,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
         const question = await generateInterviewQuestion(key, model, selection, String(topic.name), [], c.req.raw.signal);
         const started = new Date();
         const updated = await rows.findOneAndUpdate({ _id: id, userId, status: 'generating', active: true, revision: 1, deadline: { $gt: started } },
-          { $set: { status: 'active', question, deadline: new Date(started.getTime() + durationMs(selection)) }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+          { $set: { status: 'active', question, lastSeenAt: started, reconnectUsedMs: 0, draft: '', deadline: new Date(started.getTime() + durationMs(selection)) }, $inc: { revision: 1 } }, { returnDocument: 'after' });
         if (!updated) throw new AppError(409, 'INTERVIEW_EXPIRED', 'Interview could not be started');
         return c.json({ data: publicInterview(updated) }, 201);
       } catch (error) {
@@ -87,9 +96,51 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     const current = await expire(row);
     if (!current.active) return c.json({ data: publicInterview(current) });
     const updated = await rows.findOneAndUpdate({ _id: id, userId, active: true, revision: current.revision },
-      { $set: { active: false, status: 'terminated', reason: 'user_terminated', question: null }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+      { $set: { active: false, status: 'terminated', reason: 'user_terminated', question: null, draft: '' }, $inc: { revision: 1 } }, { returnDocument: 'after' });
     if (!updated) throw new AppError(409, 'INTERVIEW_CONFLICT', 'Interview changed. Refresh and try again');
     return c.json({ data: publicInterview(updated) });
+  });
+  const revisionSchema=z.object({expectedRevision:z.number().int().positive()}).strict();
+  async function owned(id:string,userId:string){
+    const row=await rows.findOne({_id:new ObjectId(idSchema.parse(id)),userId});
+    if(!row)throw new AppError(404,'INTERVIEW_NOT_FOUND','Interview not found');
+    return expire(row);
+  }
+  async function change(row:WithId<Interview>, revision:number, patch:Partial<Interview>){
+    if(!row.active||row.revision!==revision)throw new AppError(409,'INTERVIEW_CONFLICT','Interview changed. Refresh and try again');
+    const now=new Date();
+    const updated=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,active:true,revision,deadline:{$gt:now}},
+      {$set:patch,$inc:{revision:1}},{returnDocument:'after'});
+    if(!updated)throw new AppError(409,'INTERVIEW_CONFLICT','Interview changed. Refresh and try again');
+    return publicInterview(updated);
+  }
+  router.post('/interviews/:id/heartbeat',session,async c=>{
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    const now=new Date();
+    const patch=reconnectTransition(row,now);
+    if(!patch||!row.active)return c.json({data:publicInterview(row)});
+    // Heartbeats share the revision with writes, so stale requests cannot overwrite newer state.
+    return c.json({data:await change(row,row.revision,patch)});
+  });
+  router.put('/interviews/:id/draft',session,async c=>{
+    const input=revisionSchema.extend({code:z.string().max(60000)}).parse(await c.req.json());
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status!=='active'||row.selection.kind==='theory')throw new AppError(409,'DRAFT_LOCKED','Code editing is unavailable');
+    return c.json({data:await change(row,input.expectedRevision,{draft:input.code})});
+  });
+  router.post('/interviews/:id/extension',session,async c=>{
+    const input=revisionSchema.extend({accept:z.boolean()}).parse(await c.req.json());
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status!=='extension_offer'||row.extensionUsed)throw new AppError(409,'EXTENSION_UNAVAILABLE','Extension is unavailable');
+    const patch:Partial<Interview>=input.accept?{status:'active',extensionUsed:true,deadline:new Date(Date.now()+EXTENSION_MS)}:{status:'submitted',active:false,submittedAt:new Date(),reason:'extension_declined'};
+    return c.json({data:await change(row,input.expectedRevision,patch)});
+  });
+  router.post('/interviews/:id/submit',session,async c=>{
+    const input=revisionSchema.parse(await c.req.json());
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status==='submitted')return c.json({data:publicInterview(row)});
+    if(row.status!=='active'||row.selection.kind==='theory')throw new AppError(409,'SUBMISSION_UNAVAILABLE','Code submission is unavailable');
+    return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,submittedAt:new Date(),reason:'user_submitted'})});
   });
   return router;
 }

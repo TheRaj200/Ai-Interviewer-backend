@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ObjectId } from 'mongodb';
-import { durationMs, expired, publicInterview, type Interview } from '../src/modules/interviews/state.js';
+import { durationMs, expired, deadlineTransition, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
 const now = new Date('2026-01-01T00:00:00Z');
 const row: Interview & { _id: ObjectId } = {
   _id: new ObjectId(), userId:'user', requestId:'request', selection:{ topicSlug:'javascript', kind:'coding', difficulty:'hard', language:'english' },
@@ -24,4 +24,20 @@ describe('Interview state', () => {
     expect(view.ranked).toBe(false);
   });
   it('hides question when terminated', () => expect(publicInterview({...row,status:'terminated'}).question).toBeNull());
+});
+
+describe('Coding lifecycle',()=>{
+ it('offers one extension and freezes the draft',()=>{
+   const next=deadlineTransition(row,row.deadline);
+   expect(next?.status).toBe('extension_offer');
+   expect(next?.deadline?.getTime()).toBe(row.deadline.getTime()+30000);
+   expect(deadlineTransition({...row,extensionUsed:true},row.deadline)?.status).toBe('submitted');
+ });
+ it('submits if extension is unanswered',()=>{
+   expect(deadlineTransition(row,new Date(row.deadline.getTime()+30000))?.status).toBe('submitted');
+ });
+ it('terminates after reconnect allowance is exceeded',()=>{
+   expect(reconnectTransition({...row,lastSeenAt:now},new Date(now.getTime()+41000))?.status).toBe('terminated');
+   expect(reconnectTransition({...row,lastSeenAt:now,reconnectUsedMs:55000},new Date(now.getTime()+16000))?.status).toBe('terminated');
+ });
 });
