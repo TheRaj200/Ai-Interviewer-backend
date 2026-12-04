@@ -1,3 +1,4 @@
+import type { Grade } from './grading.js';
 import { z } from 'zod';
 const text=z.string().trim().min(1).max(500);
 export const codeReviewSchema=z.object({
@@ -19,6 +20,7 @@ export type Evaluation={
  improvements:string[];
  complexity:{time:string;space:string;reasoning:string}|null;
  summary:string;
+ hiddenTestSummary?:Grade;
  ranked:false;
 };
 export function buildEvaluation(review:z.infer<typeof codeReviewSchema>|null,now=new Date()):Evaluation{

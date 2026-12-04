@@ -1,6 +1,7 @@
 import { summarize } from './analytics.js';
 import type { AnalyticsRow } from './analytics.js';
 import { randomUUID } from 'node:crypto';
+import { executeHiddenTests } from './grading-service.js';
 import { buildEvaluation } from './evaluation.js';
 import { Hono } from 'hono';
 import { ObjectId, MongoServerError, type Db, type WithId } from 'mongodb';
@@ -177,12 +178,13 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     const now=new Date();const leaseId=randomUUID();
     evaluating++;
     try{
-      const reserved=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted',evaluation:{$exists:false},$or:[{evaluationLeaseUntil:{$exists:false}},{evaluationLeaseUntil:{$lte:now}}]},{$set:{evaluationLeaseId:leaseId,evaluationLeaseUntil:new Date(now.getTime()+45000)}},{returnDocument:'after'});
+      const reserved=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted',evaluation:{$exists:false},$or:[{evaluationLeaseUntil:{$exists:false}},{evaluationLeaseUntil:{$lte:now}}]},{$set:{evaluationLeaseId:leaseId,evaluationLeaseUntil:new Date(now.getTime()+55000)}},{returnDocument:'after'});
       if(!reserved)throw new AppError(409,'EVALUATION_PENDING','Evaluation already requested. Refresh and retry');
       try{
         const code=reserved.draft??'';
         const review=reserved.selection.kind==='theory'||!code.trim()?null:await reviewSubmittedCode(await getGeminiKey(db,row.userId,ring),reserved.model,reserved.selection,row.question,code,c.req.raw.signal);
         const evaluation=buildEvaluation(review);
+        if(reserved.selection.kind!=='theory'&&row.question.hiddenTests?.length){evaluation.hiddenTestSummary=await executeHiddenTests(code,row.question.hiddenTests);}
         const result=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted',evaluationLeaseId:leaseId,evaluation:{$exists:false}},{$set:{evaluation},$unset:{evaluationLeaseId:'',evaluationLeaseUntil:''},$inc:{revision:1}},{returnDocument:'after'});
         if(!result)throw new AppError(409,'EVALUATION_CONFLICT','Evaluation changed. Refresh');
         return c.json({data:evaluation});
