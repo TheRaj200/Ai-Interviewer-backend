@@ -8,6 +8,7 @@ import type { Logger } from 'pino';
 import { ZodError } from 'zod';
 import { AppError } from './core/errors.js';
 
+import { createInterviewRoutes } from './modules/interviews/routes.js';
 import { createAiRoutes } from './modules/ai/routes.js';
 import { createCredentialRoutes } from './modules/credentials/credentials.js';
 import type { Keyring } from './infrastructure/encryption/credentials.js';
@@ -67,6 +68,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     if (options.ai) {
       app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model));
       app.route('/api/v1', createAiRoutes(options.db, auth, options.ai.model, options.ai.adminKey));
+      app.route('/api/v1', createInterviewRoutes(options.db, auth, options.ai.ring, options.ai.model));
     }
   }
 

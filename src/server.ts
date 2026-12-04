@@ -4,6 +4,7 @@ import { parseEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
 import { createDatabase } from './infrastructure/database/mongodb.js';
 
+import { ensureInterviewIndexes } from './modules/interviews/routes.js';
 import { ensureCredentialIndexes } from './modules/credentials/credentials.js';
 import { parseKeyring } from './infrastructure/encryption/credentials.js';
 import { ensureQuestionIndexes } from './modules/questions/questions.js';
@@ -20,6 +21,7 @@ async function main() {
     await ensureTopicIndexes(database.db);
     await ensureQuestionIndexes(database.db);
     await ensureCredentialIndexes(database.db);
+    await ensureInterviewIndexes(database.db);
   } catch {
     await database.close();
     throw new Error('Database connection failed');

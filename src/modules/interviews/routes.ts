@@ -1,0 +1,95 @@
+import { Hono } from 'hono';
+import { ObjectId, MongoServerError, type Db, type WithId } from 'mongodb';
+import { z } from 'zod';
+import type { Auth } from '../auth/auth.js';
+import type { Keyring } from '../../infrastructure/encryption/credentials.js';
+import { requireSession, type AppContext } from '../../middleware/auth.js';
+import { AppError } from '../../core/errors.js';
+import { getGeminiKey } from '../credentials/credentials.js';
+import { generateInterviewQuestion, interviewSelection } from '../ai/generation.js';
+import { durationMs, expired, publicInterview, type Interview } from './state.js';
+
+const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
+const startSchema = interviewSelection.extend({ requestId: z.string().uuid() }).strict();
+export async function ensureInterviewIndexes(db: Db) {
+  const rows = db.collection<Interview>('interviews');
+  await rows.createIndex({ userId: 1 }, { unique: true, partialFilterExpression: { active: true } });
+  await rows.createIndex({ userId: 1, requestId: 1 }, { unique: true });
+  await rows.createIndex({ userId: 1, createdAt: -1 });
+}
+export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: string) {
+  const router = new Hono<AppContext>();
+  const rows = db.collection<Interview>('interviews');
+  const session = requireSession(auth);
+  let generating = 0;
+  async function expire(row: WithId<Interview>): Promise<WithId<Interview>> {
+    if (!row.active || !expired(row, new Date())) return row;
+    const updated = await rows.findOneAndUpdate({ _id: row._id, userId: row.userId, active: true, revision: row.revision },
+      { $set: { active: false, status: 'terminated', reason: 'deadline_expired', question: null }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+    return updated ?? await rows.findOne({ _id: row._id, userId: row.userId }) ?? row;
+  }
+  router.get('/interviews/active', session, async c => {
+    const row = await rows.findOne({ userId: c.get('user').id, active: true });
+    const current = row ? await expire(row) : null;
+    return c.json({ data: current?.active ? publicInterview(current) : null });
+  });
+  router.post('/interviews', session, async c => {
+    const { requestId, ...selection } = startSchema.parse(await c.req.json());
+    const userId = c.get('user').id;
+    const existing = await rows.findOne({ userId, requestId });
+    if (existing) {
+      if (JSON.stringify(existing.selection) !== JSON.stringify(selection)) throw new AppError(409, 'REQUEST_CONFLICT', 'Request identifier already used');
+      return c.json({ data: publicInterview(await expire(existing)) });
+    }
+    const active = await rows.findOne({ userId, active: true });
+    if (active && (await expire(active)).active) throw new AppError(409, 'ACTIVE_INTERVIEW', 'An interview is already active');
+    const topic = await db.collection('topics').findOne({ slug: selection.topicSlug, active: true }, { projection: { name: 1 } });
+    if (!topic) throw new AppError(422, 'INVALID_TOPIC', 'Choose an active topic');
+    const key = await getGeminiKey(db, userId, ring);
+    if (generating >= 8) throw new AppError(429, 'AI_BUSY', 'Interview generation is busy. Try again shortly');
+    generating++;
+    try {
+      const now = new Date();
+      const row: Interview = { userId, requestId, selection, status: 'generating', active: true, revision: 1, question: null, model, createdAt: now, deadline: new Date(now.getTime() + 40_000), reason: null, extensionUsed: false };
+      let id: ObjectId;
+      try { id = (await rows.insertOne(row)).insertedId; }
+      catch (error) {
+        if (error instanceof MongoServerError && error.code === 11000) {
+          const duplicate = await rows.findOne({ userId, requestId });
+          if (duplicate && JSON.stringify(duplicate.selection) === JSON.stringify(selection)) return c.json({ data: publicInterview(await expire(duplicate)) });
+          throw new AppError(409, 'ACTIVE_INTERVIEW', 'An interview is already active or the request identifier was used');
+        }
+        throw error;
+      }
+      try {
+        const question = await generateInterviewQuestion(key, model, selection, String(topic.name), [], c.req.raw.signal);
+        const started = new Date();
+        const updated = await rows.findOneAndUpdate({ _id: id, userId, status: 'generating', active: true, revision: 1, deadline: { $gt: started } },
+          { $set: { status: 'active', question, deadline: new Date(started.getTime() + durationMs(selection)) }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+        if (!updated) throw new AppError(409, 'INTERVIEW_EXPIRED', 'Interview could not be started');
+        return c.json({ data: publicInterview(updated) }, 201);
+      } catch (error) {
+        await rows.updateOne({ _id: id, userId, status: 'generating', revision: 1 }, { $set: { active: false, status: 'terminated', reason: 'generation_failed', question: null }, $inc: { revision: 1 } });
+        throw error;
+      }
+    } finally { generating--; }
+  });
+  router.get('/interviews/:id', session, async c => {
+    const row = await rows.findOne({ _id: new ObjectId(idSchema.parse(c.req.param('id'))), userId: c.get('user').id });
+    if (!row) throw new AppError(404, 'INTERVIEW_NOT_FOUND', 'Interview not found');
+    return c.json({ data: publicInterview(await expire(row)) });
+  });
+  router.post('/interviews/:id/terminate', session, async c => {
+    const id = new ObjectId(idSchema.parse(c.req.param('id')));
+    const userId = c.get('user').id;
+    const row = await rows.findOne({ _id: id, userId });
+    if (!row) throw new AppError(404, 'INTERVIEW_NOT_FOUND', 'Interview not found');
+    const current = await expire(row);
+    if (!current.active) return c.json({ data: publicInterview(current) });
+    const updated = await rows.findOneAndUpdate({ _id: id, userId, active: true, revision: current.revision },
+      { $set: { active: false, status: 'terminated', reason: 'user_terminated', question: null }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+    if (!updated) throw new AppError(409, 'INTERVIEW_CONFLICT', 'Interview changed. Refresh and try again');
+    return c.json({ data: publicInterview(updated) });
+  });
+  return router;
+}
