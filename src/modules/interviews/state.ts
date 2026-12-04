@@ -5,7 +5,7 @@ export type Interview = {
   userId: string;
   requestId: string;
   selection: z.infer<typeof interviewSelection>;
-  status: 'generating' | 'active' | 'extension_offer' | 'submitted' | 'terminated';
+  status: 'generating' | 'active' | 'extension_offer' | 'followup' | 'submitted' | 'terminated';
   active: boolean;
   revision: number;
   question: z.infer<typeof interviewContent> | null;
@@ -31,9 +31,14 @@ export function publicInterview(row: Interview & { _id: { toHexString(): string 
     revision: row.revision, deadline: row.deadline, serverNow: now,
     extensionUsed: row.extensionUsed, reason: row.reason,
     draft: row.active ? row.draft ?? '' : undefined,
-    question: (row.status === 'active' || row.status === 'extension_offer') && row.question ? { title: row.question.title, prompt: row.question.prompt, samples: row.question.samples ?? [] } : null,
+    question: (row.status === 'active' || row.status === 'extension_offer' || row.status === 'followup') && row.question ? { title: row.question.title, prompt: row.question.prompt, samples: row.question.samples ?? [] } : null,
     ranked: false,
   };
+}
+
+export const FOLLOWUP_MS = 5 * 60_000;
+export function lockCode(now: Date, reason: string): Partial<Interview> {
+  return {status:'followup',active:true,submittedAt:now,deadline:new Date(now.getTime()+FOLLOWUP_MS),reason};
 }
 
 export const OFFER_MS = 30_000;
@@ -47,6 +52,13 @@ export function deadlineTransition(row: Interview, now: Date): Partial<Interview
   if (row.status === 'generating') return {active:false,status:'terminated',reason:'generation_expired',question:null,draft:''};
   if (row.status === 'active' && row.selection.kind !== 'theory' && !row.extensionUsed && now.getTime() < row.deadline.getTime()+OFFER_MS) {
     return {status:'extension_offer',deadline:new Date(row.deadline.getTime()+OFFER_MS)};
+  }
+  if(row.status==='followup')return {status:'submitted',active:false,reason:'followup_expired'};
+  if(row.selection.kind!=='theory'){
+    const submittedAt=new Date(row.deadline.getTime()+(row.status==='active'&&!row.extensionUsed?OFFER_MS:0));
+    const patch=lockCode(submittedAt,'auto_submitted');
+    if(now.getTime()>=submittedAt.getTime()+FOLLOWUP_MS)return {...patch,status:'submitted',active:false,reason:'followup_expired'};
+    return patch;
   }
   return {status:'submitted',active:false,submittedAt:row.deadline,reason:'auto_submitted'};
 }

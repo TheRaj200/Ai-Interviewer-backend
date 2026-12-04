@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ObjectId } from 'mongodb';
-import { durationMs, expired, deadlineTransition, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
+import { durationMs, expired, deadlineTransition, lockCode, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
 const now = new Date('2026-01-01T00:00:00Z');
 const row: Interview & { _id: ObjectId } = {
   _id: new ObjectId(), userId:'user', requestId:'request', selection:{ topicSlug:'javascript', kind:'coding', difficulty:'hard', language:'english' },
@@ -31,10 +31,10 @@ describe('Coding lifecycle',()=>{
    const next=deadlineTransition(row,row.deadline);
    expect(next?.status).toBe('extension_offer');
    expect(next?.deadline?.getTime()).toBe(row.deadline.getTime()+30000);
-   expect(deadlineTransition({...row,extensionUsed:true},row.deadline)?.status).toBe('submitted');
+   expect(deadlineTransition({...row,extensionUsed:true},row.deadline)?.status).toBe('followup');
  });
- it('submits if extension is unanswered',()=>{
-   expect(deadlineTransition(row,new Date(row.deadline.getTime()+30000))?.status).toBe('submitted');
+ it('locks code for follow-up if extension is unanswered',()=>{
+   expect(deadlineTransition(row,new Date(row.deadline.getTime()+30000))?.status).toBe('followup');
  });
  it('terminates after reconnect allowance is exceeded',()=>{
    expect(reconnectTransition({...row,lastSeenAt:now},new Date(now.getTime()+41000))?.status).toBe('terminated');
@@ -47,4 +47,13 @@ it('exposes sample cases but never hidden test cases',()=>{
  expect(view.question?.samples).toEqual([{input:'1',expected:'2'}]);
  expect(JSON.stringify(view)).not.toContain('12345678');
  expect(JSON.stringify(view)).not.toContain('hiddenTests');
+});
+
+it('locks code and preserves the submitted draft during a five minute follow-up',()=>{
+ const locked={...row,...lockCode(now,'user_submitted'),draft:'function solve(x){return x;}'};
+ expect(locked.status).toBe('followup');
+ expect(locked.deadline.getTime()).toBe(now.getTime()+300000);
+ expect(publicInterview(locked).draft).toBe(locked.draft);
+ expect(deadlineTransition(locked,locked.deadline)?.status).toBe('submitted');
+ expect(deadlineTransition(locked,locked.deadline)?.submittedAt).toBeUndefined();
 });

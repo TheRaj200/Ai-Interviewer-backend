@@ -8,7 +8,7 @@ import { AppError } from '../../core/errors.js';
 import { createLiveToken } from '../../infrastructure/ai/live.js';
 import { getGeminiKey } from '../credentials/credentials.js';
 import { generateInterviewQuestion, interviewSelection } from '../ai/generation.js';
-import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, publicInterview, type Interview } from './state.js';
+import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
 const startSchema = interviewSelection.extend({ requestId: z.string().uuid() }).strict();
@@ -135,22 +135,29 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     const input=revisionSchema.extend({accept:z.boolean()}).parse(await c.req.json());
     const row=await owned(c.req.param('id'),c.get('user').id);
     if(row.status!=='extension_offer'||row.extensionUsed)throw new AppError(409,'EXTENSION_UNAVAILABLE','Extension is unavailable');
-    const patch:Partial<Interview>=input.accept?{status:'active',extensionUsed:true,deadline:new Date(Date.now()+EXTENSION_MS)}:{status:'submitted',active:false,submittedAt:new Date(),reason:'extension_declined'};
+    const patch:Partial<Interview>=input.accept?{status:'active',extensionUsed:true,deadline:new Date(Date.now()+EXTENSION_MS)}:lockCode(new Date(),'extension_declined');
     return c.json({data:await change(row,input.expectedRevision,patch)});
   });
   router.post('/interviews/:id/submit',session,async c=>{
     const input=revisionSchema.parse(await c.req.json());
     const row=await owned(c.req.param('id'),c.get('user').id);
-    if(row.status==='submitted')return c.json({data:publicInterview(row)});
+    if(row.status==='submitted'||row.status==='followup')return c.json({data:publicInterview(row)});
     if(row.status!=='active'||row.selection.kind==='theory')throw new AppError(409,'SUBMISSION_UNAVAILABLE','Code submission is unavailable');
-    return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,submittedAt:new Date(),reason:'user_submitted'})});
+    return c.json({data:await change(row,input.expectedRevision,lockCode(new Date(),'user_submitted'))});
+  });
+  router.post('/interviews/:id/finish',session,async c=>{
+    const input=revisionSchema.parse(await c.req.json());
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status==='submitted')return c.json({data:publicInterview(row)});
+    if(row.status!=='followup'&&!(row.status==='active'&&row.selection.kind==='theory'))throw new AppError(409,'FINISH_UNAVAILABLE','Finish the coding round first');
+    return c.json({data:await change(row,input.expectedRevision,{status:'submitted',active:false,reason:'user_finished',submittedAt:row.submittedAt??new Date()})});
   });
   // Persist issuance reservation so concurrent requests and process restarts cannot bypass it.
   const grants = db.collection<{ interviewId: ObjectId; nextAllowed: Date }>('interview_live_grants');
   router.post('/interviews/:id/live-token',session,async c=>{
     if(!liveModel)throw new AppError(503,'LIVE_NOT_CONFIGURED','Gemini Live is not configured');
     const row=await owned(c.req.param('id'),c.get('user').id);
-    if(row.status!=='active'||row.selection.kind!=='theory'||!row.question)throw new AppError(409,'LIVE_NOT_ALLOWED','Voice is available only during an active theory interview');
+    if(!(row.status==='followup'||(row.status==='active'&&row.selection.kind==='theory'))||!row.question)throw new AppError(409,'LIVE_NOT_ALLOWED','Voice is available only during theory or code follow-up');
     const now=new Date();
     const nextAllowed=new Date(now.getTime()+60_000);
     try {
@@ -161,9 +168,9 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
       throw error;
     }
     const key=await getGeminiKey(db,row.userId,ring);
-    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline);
+    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline,row.status==='followup'?row.draft??'':undefined);
     const current=await owned(c.req.param('id'),row.userId);
-    if(current.status!=='active'||current.selection.kind!=='theory')throw new AppError(409,'LIVE_NOT_ALLOWED','Interview is no longer active');
+    if(current.status!==row.status||!current.active)throw new AppError(409,'LIVE_NOT_ALLOWED','Interview is no longer active');
     return c.json({data:grant});
   });
   return router;
