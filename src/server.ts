@@ -4,6 +4,7 @@ import { parseEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
 import { createDatabase } from './infrastructure/database/mongodb.js';
 
+import { ensureLeaderboardIndexes } from './modules/leaderboard/ledger.js';
 import { ensureInterviewIndexes } from './modules/interviews/routes.js';
 import { ensureCredentialIndexes } from './modules/credentials/credentials.js';
 import { parseKeyring } from './infrastructure/encryption/credentials.js';
@@ -36,6 +37,8 @@ async function main() {
     await ensureCredentialIndexes(database.db);
     startupStage = 'interview indexes';
     await ensureInterviewIndexes(database.db);
+    startupStage = 'leaderboard indexes';
+    await ensureLeaderboardIndexes(database.db);
   } catch (error) {
     await database.close().catch(() => undefined);
     throw error;
