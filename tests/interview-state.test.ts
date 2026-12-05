@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ObjectId } from 'mongodb';
-import { durationMs, expired, deadlineTransition, lockCode, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
+import { openingPhase, durationMs, expired, deadlineTransition, lockCode, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
 const now = new Date('2026-01-01T00:00:00Z');
 const row: Interview & { _id: ObjectId } = {
   _id: new ObjectId(), userId:'user', requestId:'request', selection:{ topicSlug:'javascript', kind:'coding', difficulty:'hard', language:'english' },
@@ -8,6 +8,19 @@ const row: Interview & { _id: ObjectId } = {
   model:'gemini',createdAt:now,deadline:new Date(now.getTime()+1000),reason:null,extensionUsed:false,
 };
 describe('Interview state', () => {
+  it.each(['coding', 'debugging'] as const)('opens %s with a bounded introduction', kind => {
+    const opening = openingPhase({...row.selection, kind}, now);
+    expect(opening.status).toBe('introduction');
+    expect(opening.deadline.getTime() - now.getTime()).toBe(120_000);
+    const intro = {...row, ...opening};
+    expect(publicInterview(intro).question).toEqual({title:'Question',prompt:'Prompt',samples:[]});
+    expect(deadlineTransition(intro, now)).toBeNull();
+    expect(deadlineTransition(intro, opening.deadline)).toMatchObject({status:'terminated',active:false,reason:'introduction_expired'});
+  });
+  it('starts theory immediately', () => {
+    const selection = {...row.selection, kind:'theory' as const};
+    expect(openingPhase(selection, now)).toEqual({status:'active',deadline:new Date(now.getTime()+durationMs(selection))});
+  });
   it('sets server duration', () => {
     expect(durationMs(row.selection)).toBe(20*60_000);
     expect(durationMs({...row.selection,difficulty:'easy'})).toBe(10*60_000);

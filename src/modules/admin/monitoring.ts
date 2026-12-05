@@ -7,7 +7,7 @@ import type {Auth} from '../auth/auth.js';
 import {requireSession,requireAdmin,type AppContext} from '../../middleware/auth.js';
 
 const pageSchema=z.object({cursor:z.string().regex(/^[a-f0-9]{24}$/i).optional(),limit:z.coerce.number().int().min(1).max(50).default(20)});
-const statuses=['generating','active','extension_offer','followup','submitted','terminated'] as const;
+const statuses=['generating','introduction','active','extension_offer','followup','submitted','terminated'] as const;
 const requestIdSchema=z.string().uuid();
 export async function ensureMonitoringIndexes(db:Db){
  await db.collection('audit_logs').createIndex({createdAt:1},{expireAfterSeconds:7776000});

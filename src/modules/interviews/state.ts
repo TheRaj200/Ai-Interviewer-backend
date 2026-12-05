@@ -6,7 +6,7 @@ export type Interview = {
   userId: string;
   requestId: string;
   selection: z.infer<typeof interviewSelection>;
-  status: 'generating' | 'active' | 'extension_offer' | 'followup' | 'submitted' | 'terminated';
+  status: 'generating' | 'introduction' | 'active' | 'extension_offer' | 'followup' | 'submitted' | 'terminated';
   active: boolean;
   revision: number;
   question: z.infer<typeof interviewContent> | null;
@@ -28,6 +28,13 @@ export type Interview = {
 export function durationMs(selection: Interview['selection']) {
   return (selection.kind === 'theory' ? 10 : selection.difficulty === 'hard' ? 20 : 10) * 60_000;
 }
+export function openingPhase(selection: Interview['selection'], now: Date) {
+  const theory = selection.kind === 'theory';
+  return {
+    status: theory ? 'active' as const : 'introduction' as const,
+    deadline: new Date(now.getTime() + (theory ? durationMs(selection) : 120_000)),
+  };
+}
 export function expired(row: Pick<Interview,'deadline'>, now: Date) {
   return row.deadline.getTime() <= now.getTime();
 }
@@ -37,7 +44,7 @@ export function publicInterview(row: Interview & { _id: { toHexString(): string 
     revision: row.revision, deadline: row.deadline, serverNow: now,
     extensionUsed: row.extensionUsed, reason: row.reason,
     draft: row.active ? row.draft ?? '' : undefined,
-    question: (row.status === 'active' || row.status === 'extension_offer' || row.status === 'followup') && row.question ? { title: row.question.title, prompt: row.question.prompt, samples: row.question.samples ?? [] } : null,
+    question: (row.status === 'introduction' || row.status === 'active' || row.status === 'extension_offer' || row.status === 'followup') && row.question ? { title: row.question.title, prompt: row.question.prompt, samples: row.question.samples ?? [] } : null,
     evaluation: row.status==='submitted'?row.evaluation??null:null,
     ranked: false,
   };
@@ -56,6 +63,7 @@ export const TOTAL_RECONNECT_MS = 60_000;
 
 export function deadlineTransition(row: Interview, now: Date): Partial<Interview> | null {
   if (!row.active || !expired(row, now)) return null;
+  if (row.status === 'introduction') return {active:false,status:'terminated',reason:'introduction_expired',finishedAt:row.deadline,question:null,draft:''};
   if (row.status === 'generating') return {active:false,status:'terminated',reason:'generation_expired',finishedAt:row.deadline,question:null,draft:''};
   if (row.status === 'active' && row.selection.kind !== 'theory' && !row.extensionUsed && now.getTime() < row.deadline.getTime()+OFFER_MS) {
     return {status:'extension_offer',deadline:new Date(row.deadline.getTime()+OFFER_MS)};

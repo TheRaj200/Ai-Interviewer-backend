@@ -13,7 +13,7 @@ import { AppError } from '../../core/errors.js';
 import { createLiveToken } from '../../infrastructure/ai/live.js';
 import { getGeminiKey } from '../credentials/credentials.js';
 import { generateInterviewQuestion, interviewSelection, reviewSubmittedCode, reviewConversation } from '../ai/generation.js';
-import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
+import { openingPhase, durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
 const startSchema = interviewSelection.extend({ requestId: z.string().uuid() }).strict();
@@ -97,7 +97,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
         const question = await generateInterviewQuestion(key, model, selection, String(topic.name), previousTitles, c.req.raw.signal);
         const started = new Date();
         const updated = await rows.findOneAndUpdate({ _id: id, userId, status: 'generating', active: true, revision: 1, deadline: { $gt: started } },
-          { $set: { status: 'active', question, lastSeenAt: started, reconnectUsedMs: 0, draft: '', deadline: new Date(started.getTime() + durationMs(selection)) }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+          { $set: { ...openingPhase(selection, started), question, lastSeenAt: started, reconnectUsedMs: 0, draft: '' }, $inc: { revision: 1 } }, { returnDocument: 'after' });
         if (!updated) throw new AppError(409, 'INTERVIEW_EXPIRED', 'Interview could not be started');
         return c.json({ data: publicInterview(updated) }, 201);
       } catch (error) {
@@ -144,6 +144,15 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     if(!patch||!row.active)return c.json({data:publicInterview(row)});
     // Heartbeats share the revision with writes, so stale requests cannot overwrite newer state.
     return c.json({data:await change(row,row.revision,patch)});
+  });
+  router.post('/interviews/:id/begin-coding', session, async c => {
+    const input = revisionSchema.parse(await c.req.json());
+    const row = await owned(c.req.param('id'), c.get('user').id);
+    if (row.selection.kind !== 'theory' && row.status === 'active') return c.json({data: publicInterview(row)});
+    if (row.status !== 'introduction') throw new AppError(409, 'INTERVIEW_CONFLICT', 'The introduction has ended');
+    return c.json({data: await change(row, input.expectedRevision, {
+      status: 'active', deadline: new Date(Date.now() + durationMs(row.selection)),
+    })});
   });
   router.put('/interviews/:id/draft',session,async c=>{
     const input=revisionSchema.extend({code:z.string().max(60000)}).parse(await c.req.json());
