@@ -30,6 +30,15 @@ it('generates fresh structured questions through Groq',async()=>{
   expect(await generateInterviewQuestion(key,GROQ_MODEL,selection,'React',[])).toEqual(question);
   expect(transport).toHaveBeenCalledTimes(1);
 });
+it('retries once when Groq generates invalid test cases',async()=>{
+  const cases=[1,2,3,4,5].map(x=>({input:String(x),expected:String(x+1)}));
+  const bad={title:'Bad',prompt:'Implement solve(input)',referenceAnswer:'Add',rubric:['a','b','c'],samples:[{input:'{bad:1}',expected:'2'},{input:'2',expected:'3'}],hiddenTests:cases.slice(2)};
+  const good={title:'Good',prompt:'Implement solve(input)',referenceAnswer:'Add',rubric:['a','b','c'],samples:cases.slice(0,2),hiddenTests:cases.slice(2)};
+  const transport=vi.fn().mockResolvedValueOnce(chat(JSON.stringify(bad))).mockResolvedValueOnce(chat(JSON.stringify(good)));
+  vi.stubGlobal('fetch',transport);
+  expect(await generateInterviewQuestion(key,GROQ_MODEL,selection,'React',[])).toEqual(good);
+  expect(transport).toHaveBeenCalledTimes(2);
+});
 function room(status='followup',provider='groq'){
   const id=new ObjectId();
   const summary={status:'completed',passed:2,failed:1,total:3,expectedValues:'ai_generated_unverified'};
