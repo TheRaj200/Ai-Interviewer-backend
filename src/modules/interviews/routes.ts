@@ -186,7 +186,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
         const code=reserved.draft??'';
         const review=reserved.selection.kind==='theory'||!code.trim()?null:await reviewSubmittedCode(await getGeminiKey(db,row.userId,ring),reserved.model,reserved.selection,row.question,code,c.req.raw.signal);
         const evaluation=buildEvaluation(review);
-        if(reserved.selection.kind!=='theory'&&row.question.hiddenTests?.length){evaluation.hiddenTestSummary=await executeHiddenTests(code,row.question.hiddenTests);}
+        if(reserved.selection.kind!=='theory'&&row.question.hiddenTests?.length){evaluation.hiddenTestSummary=reserved.hiddenTestSummary ?? await executeHiddenTests(code,row.question.hiddenTests);}
         const result=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted',evaluationLeaseId:leaseId,evaluation:{$exists:false}},{$set:{evaluation},$unset:{evaluationLeaseId:'',evaluationLeaseUntil:''},$inc:{revision:1}},{returnDocument:'after'});
         if(!result)throw new AppError(409,'EVALUATION_CONFLICT','Evaluation changed. Refresh');
         return c.json({data:evaluation});
@@ -239,7 +239,22 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     // request times out: its outcome may be ambiguous. Return a precise code
     // for configuration failures instead of attempting to use an admin key.
     const key=await getGeminiKey(db,row.userId,ring);
-    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline,row.status==='followup'?row.draft??'':undefined,options.transcription);
+    let summary = row.hiddenTestSummary;
+    if (row.status === 'followup' && !summary && row.question.hiddenTests?.length) {
+      if (evaluating >= 4) throw new AppError(429, 'AI_BUSY', 'Evaluation is busy. Try again shortly');
+      evaluating++;
+      try {
+        summary = await executeHiddenTests(row.draft ?? '', row.question.hiddenTests);
+        const saved = await rows.updateOne(
+          { _id: row._id, userId: row.userId, status: 'followup', hiddenTestSummary: { $exists: false } },
+          { $set: { hiddenTestSummary: summary } },
+        );
+        if (!saved.modifiedCount) throw new AppError(409, 'INTERVIEW_CONFLICT', 'Interview changed. Refresh');
+      } finally {
+        evaluating--;
+      }
+    }
+    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline,row.status==='followup'?row.draft??'':undefined,options.transcription,summary);
     const current=await owned(c.req.param('id'),row.userId);
     if(current.status!==row.status||!current.active)throw new AppError(409,'LIVE_NOT_ALLOWED','Interview is no longer active');
     return c.json({data:grant});
