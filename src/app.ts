@@ -47,6 +47,12 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
 
   app.use('/api/v1/*', requireTrustedOrigin(options.frontendOrigin));
   app.use('/api/v1/*', createRateLimiter());
+  app.use('/api/v1/*',async(c,next)=>{
+    if(['POST','PUT','PATCH','DELETE'].includes(c.req.method)&&c.req.header('content-type')?.toLowerCase().includes('application/json')){
+      try{await c.req.json();}catch{throw new AppError(400,'INVALID_JSON','Request body must contain valid JSON');}
+    }
+    await next();
+  });
 
   app.get('/health', (c) => c.json({ data: { status: 'ok' } }));
   app.get('/ready', async (c) => {

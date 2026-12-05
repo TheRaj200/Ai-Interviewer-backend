@@ -22,3 +22,8 @@ describe('API foundation', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'RESOURCE_NOT_FOUND' } });
   });
 });
+
+it('rejects malformed JSON without returning a server error',async()=>{
+ const response=await app.request('/api/v1/missing',{method:'POST',headers:{origin:'http://localhost:5173','content-type':'application/json'},body:'{'});
+ expect(response.status).toBe(400);expect(await response.json()).toMatchObject({error:{code:'INVALID_JSON'}});
+});

@@ -55,7 +55,7 @@ export const TOTAL_RECONNECT_MS = 60_000;
 
 export function deadlineTransition(row: Interview, now: Date): Partial<Interview> | null {
   if (!row.active || !expired(row, now)) return null;
-  if (row.status === 'generating') return {active:false,status:'terminated',reason:'generation_expired',question:null,draft:''};
+  if (row.status === 'generating') return {active:false,status:'terminated',reason:'generation_expired',finishedAt:row.deadline,question:null,draft:''};
   if (row.status === 'active' && row.selection.kind !== 'theory' && !row.extensionUsed && now.getTime() < row.deadline.getTime()+OFFER_MS) {
     return {status:'extension_offer',deadline:new Date(row.deadline.getTime()+OFFER_MS)};
   }
@@ -63,7 +63,7 @@ export function deadlineTransition(row: Interview, now: Date): Partial<Interview
   if(row.selection.kind!=='theory'){
     const submittedAt=new Date(row.deadline.getTime()+(row.status==='active'&&!row.extensionUsed?OFFER_MS:0));
     const patch=lockCode(submittedAt,'auto_submitted');
-    if(now.getTime()>=submittedAt.getTime()+FOLLOWUP_MS)return {...patch,status:'submitted',active:false,reason:'followup_expired'};
+    if(now.getTime()>=submittedAt.getTime()+FOLLOWUP_MS)return {...patch,status:'submitted',active:false,finishedAt:new Date(submittedAt.getTime()+FOLLOWUP_MS),reason:'followup_expired'};
     return patch;
   }
   return {status:'submitted',active:false,finishedAt:row.deadline,submittedAt:row.deadline,reason:'auto_submitted'};
@@ -73,6 +73,6 @@ export function reconnectTransition(row: Interview, now: Date): Partial<Intervie
   if (!row.active || !row.lastSeenAt || row.status === 'generating') return null;
   const gap = Math.max(0,now.getTime()-row.lastSeenAt.getTime()-HEARTBEAT_MS);
   const total = (row.reconnectUsedMs ?? 0)+gap;
-  if (gap>RECONNECT_MS || total>TOTAL_RECONNECT_MS) return {status:'terminated',active:false,reason:'connection_lost',question:null,draft:''};
+  if (gap>RECONNECT_MS || total>TOTAL_RECONNECT_MS) return {status:'terminated',active:false,reason:'connection_lost',finishedAt:now,question:null,draft:''};
   return {lastSeenAt:now,reconnectUsedMs:total};
 }

@@ -57,3 +57,11 @@ it('locks code and preserves the submitted draft during a five minute follow-up'
  expect(deadlineTransition(locked,locked.deadline)?.status).toBe('submitted');
  expect(deadlineTransition(locked,locked.deadline)?.submittedAt).toBeUndefined();
 });
+
+it('records scheduled completion when both coding and follow-up deadlines elapsed',()=>{
+ const result=deadlineTransition(row,new Date(row.deadline.getTime()+360000));
+ expect(result?.status).toBe('submitted');expect(result?.finishedAt?.getTime()).toBe(row.deadline.getTime()+330000);
+});
+it('records termination timestamp when connection allowance is exceeded',()=>{
+ const later=new Date(now.getTime()+41000);expect(reconnectTransition({...row,lastSeenAt:now},later)?.finishedAt).toEqual(later);
+});

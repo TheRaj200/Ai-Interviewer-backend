@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../src/core/errors.js';
-import { requireAdmin, type AppContext } from '../src/middleware/auth.js';
+import { requireAdmin, requireSession, type AppContext } from '../src/middleware/auth.js';
 import { createRateLimiter, requireTrustedOrigin } from '../src/middleware/security.js';
 
 function createTestApp() {
@@ -11,6 +11,12 @@ function createTestApp() {
 }
 
 describe('API security', () => {
+  it('blocks suspended accounts before protected handlers',async()=>{
+    const app=createTestApp();
+    const auth={api:{getSession:async()=>({user:{id:'u',name:'Test',email:'test@example.com',role:'user',suspended:true}})}} as unknown as Parameters<typeof requireSession>[0];
+    app.get('/',requireSession(auth),c=>c.json({ok:true}));
+    expect((await app.request('/')).status).toBe(403);
+  });
   it('rejects missing and foreign origins for writes', async () => {
     const app = createTestApp();
     app.use('*', requireTrustedOrigin('https://app.example.com'));

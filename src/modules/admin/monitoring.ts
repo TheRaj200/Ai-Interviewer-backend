@@ -59,7 +59,7 @@ export function createMonitoringRoutes(db:Db,auth:Auth,client?:MongoClient){
     if(!updated.matchedCount)throw new AppError(409,'ACCOUNT_CONFLICT','Account status changed. Refresh and retry');
     if(input.suspended){
      await db.collection('sessions').deleteMany({userId:{$in:[id,new ObjectId(id)]}},{session:tx});
-     await db.collection('interviews').updateMany({userId:id,active:true},{$set:{active:false,status:'terminated',reason:'account_suspended',question:null,draft:''},$inc:{revision:1}},{session:tx});
+     await db.collection('interviews').updateMany({userId:id,active:true},{$set:{active:false,status:'terminated',reason:'account_suspended',finishedAt:new Date(),question:null,draft:''},$inc:{revision:1}},{session:tx});
     }
     await db.collection('audit_logs').insertOne({actorId,targetId:id,action:input.suspended?'user_suspended':'user_restored',requestId:c.get('requestId'),createdAt:new Date()},{session:tx});
    });

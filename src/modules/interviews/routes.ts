@@ -101,7 +101,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
         if (!updated) throw new AppError(409, 'INTERVIEW_EXPIRED', 'Interview could not be started');
         return c.json({ data: publicInterview(updated) }, 201);
       } catch (error) {
-        await rows.updateOne({ _id: id, userId, status: 'generating', revision: 1 }, { $set: { active: false, status: 'terminated', reason: 'generation_failed', question: null }, $inc: { revision: 1 } });
+        await rows.updateOne({ _id: id, userId, status: 'generating', revision: 1 }, { $set: { active: false, status: 'terminated', reason: 'generation_failed', finishedAt: new Date(), question: null }, $inc: { revision: 1 } });
         throw error;
       }
     } finally { generating--; }
@@ -119,7 +119,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     const current = await expire(row);
     if (!current.active) return c.json({ data: publicInterview(current) });
     const updated = await rows.findOneAndUpdate({ _id: id, userId, active: true, revision: current.revision },
-      { $set: { active: false, status: 'terminated', reason: 'user_terminated', question: null, draft: '' }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+      { $set: { active: false, status: 'terminated', reason: 'user_terminated', finishedAt: new Date(), question: null, draft: '' }, $inc: { revision: 1 } }, { returnDocument: 'after' });
     if (!updated) throw new AppError(409, 'INTERVIEW_CONFLICT', 'Interview changed. Refresh and try again');
     return c.json({ data: publicInterview(updated) });
   });
