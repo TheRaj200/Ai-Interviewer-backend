@@ -12,7 +12,7 @@ import { requireSession, type AppContext } from '../../middleware/auth.js';
 import { AppError } from '../../core/errors.js';
 import { createLiveToken } from '../../infrastructure/ai/live.js';
 import { getGeminiKey } from '../credentials/credentials.js';
-import { generateInterviewQuestion, interviewSelection, reviewSubmittedCode } from '../ai/generation.js';
+import { generateInterviewQuestion, interviewSelection, reviewSubmittedCode, reviewConversation } from '../ai/generation.js';
 import { durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
@@ -193,12 +193,37 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
       }
     }finally{evaluating--;}
   });
+  // Optional transcript review is separate from static scores, never awards points,
+  // and persists only derived feedback, not the client-supplied transcript.
+  const transcriptSchema=z.object({consent:z.literal(true),turns:z.array(z.object({speaker:z.enum(['candidate','interviewer']),text:z.string().trim().min(1).max(2000)}).strict()).min(1).max(60)}).strict();
+  router.post('/interviews/:id/voice-review',session,async c=>{
+    const row=await owned(c.req.param('id'),c.get('user').id);
+    if(row.status!=='submitted'||!row.question||!row.evaluation)throw new AppError(409,'EVALUATION_UNAVAILABLE','Generate the base feedback first');
+    if(row.evaluation.voiceReview)return c.json({data:row.evaluation});
+    const input=transcriptSchema.parse(await c.req.json());
+    if(input.turns.reduce((n,t)=>n+t.text.length,0)>16000||!input.turns.some(t=>t.speaker==='candidate'&&t.text.trim().length>=10))throw new AppError(422,'TRANSCRIPT_INSUFFICIENT','No sufficient candidate transcript available');
+    if(evaluating>=4)throw new AppError(429,'AI_BUSY','Evaluation is busy. Try again shortly');
+    const now=new Date(),leaseId=randomUUID();evaluating++;
+    try{
+      const reserved=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,status:'submitted','evaluation.voiceReview':{$exists:false},$or:[{evaluationLeaseUntil:{$exists:false}},{evaluationLeaseUntil:{$lte:now}}]},{$set:{evaluationLeaseId:leaseId,evaluationLeaseUntil:new Date(now.getTime()+55000)}},{returnDocument:'after'});
+      if(!reserved)throw new AppError(409,'EVALUATION_PENDING','Evaluation already requested. Refresh and retry');
+      try{
+        const review=await reviewConversation(await getGeminiKey(db,row.userId,ring),row.model,row.selection,row.question,row.draft??'',input.turns,c.req.raw.signal);
+        // Enforce applicability independently of the model.
+        if(row.selection.kind==='theory'||!row.draft?.trim())review.explanation=null;
+        const updated=await rows.findOneAndUpdate({_id:row._id,userId:row.userId,evaluationLeaseId:leaseId,'evaluation.voiceReview':{$exists:false}},{$set:{'evaluation.voiceReview':{...review,source:'client_transcript_unverified',assessedAt:new Date()}},$unset:{evaluationLeaseId:'',evaluationLeaseUntil:''},$inc:{revision:1}},{returnDocument:'after'});
+        if(!updated?.evaluation)throw new AppError(409,'EVALUATION_CONFLICT','Evaluation changed. Refresh');
+        return c.json({data:updated.evaluation});
+      }finally{await rows.updateOne({_id:row._id,userId:row.userId,evaluationLeaseId:leaseId},{$unset:{evaluationLeaseId:'',evaluationLeaseUntil:''}});}
+    }finally{evaluating--;}
+  });
   // Persist issuance reservation so concurrent requests and process restarts cannot bypass it.
   const grants = db.collection<{ interviewId: ObjectId; nextAllowed: Date }>('interview_live_grants');
   router.post('/interviews/:id/live-token',session,async c=>{
     if(!liveModel)throw new AppError(503,'LIVE_NOT_CONFIGURED','Gemini Live is not configured');
     const row=await owned(c.req.param('id'),c.get('user').id);
     if(!(row.status==='followup'||(row.status==='active'&&row.selection.kind==='theory'))||!row.question)throw new AppError(409,'LIVE_NOT_ALLOWED','Voice is available only during theory or code follow-up');
+    const options=z.object({transcription:z.boolean().default(false)}).strict().parse(c.req.header('content-type')?.includes('application/json')?await c.req.json():{});
     const now=new Date();
     const nextAllowed=new Date(now.getTime()+60_000);
     try {
@@ -212,7 +237,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     // request times out: its outcome may be ambiguous. Return a precise code
     // for configuration failures instead of attempting to use an admin key.
     const key=await getGeminiKey(db,row.userId,ring);
-    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline,row.status==='followup'?row.draft??'':undefined);
+    const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline,row.status==='followup'?row.draft??'':undefined,options.transcription);
     const current=await owned(c.req.param('id'),row.userId);
     if(current.status!==row.status||!current.active)throw new AppError(409,'LIVE_NOT_ALLOWED','Interview is no longer active');
     return c.json({data:grant});

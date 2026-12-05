@@ -7,7 +7,7 @@ export function liveTokenWindow(deadline: Date, now: Date) {
   return { expireTime: new Date(end).toISOString(), newSessionExpireTime: new Date(Math.min(end, now.getTime() + 60_000)).toISOString() };
 }
 
-export async function createLiveToken(key: string, model: string, question: { title: string; prompt: string }, language: string, deadline: Date, submittedCode?: string) {
+export async function createLiveToken(key: string, model: string, question: { title: string; prompt: string }, language: string, deadline: Date, submittedCode?: string, transcription=false) {
   const window = liveTokenWindow(deadline, new Date());
   const instruction = [
     'You are a professional technical interviewer conducting an unranked interview. On the first connection, briefly greet the candidate and introduce the current round, then ask one question and wait for the complete answer. On a reconnect, acknowledge the interruption briefly and ask the candidate to recap their last answer; do not pretend to remember a previous connection.',
@@ -22,6 +22,7 @@ export async function createLiveToken(key: string, model: string, question: { ti
       uses: 1, ...window,
       liveConnectConstraints: { model, config: {
         responseModalities: [Modality.AUDIO], systemInstruction: instruction,
+        ...(transcription?{inputAudioTranscription:{},outputAudioTranscription:{}}:{}),
       } },
       abortSignal: AbortSignal.timeout(10_000),
     } });

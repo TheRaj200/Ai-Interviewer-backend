@@ -10,6 +10,15 @@ export const codeReviewSchema=z.object({
  complexity:z.object({time:text,space:text,reasoning:text}).strict(),
  summary:text,
 }).strict();
+export const voiceReviewSchema=z.object({
+ technical:z.number().int().min(0).max(30).nullable(),
+ communication:z.number().int().min(0).max(10).nullable(),
+ english:z.number().int().min(0).max(10).nullable(),
+ explanation:z.number().int().min(0).max(5).nullable(),
+ improvements:z.array(text).max(5),
+ summary:text,
+}).strict();
+export type VoiceReview=z.infer<typeof voiceReviewSchema>&{source:'client_transcript_unverified';assessedAt:Date};
 export type Evaluation={
  version:1;
  evidence:'static_code_review'|'none';
@@ -22,6 +31,7 @@ export type Evaluation={
  complexity:{time:string;space:string;reasoning:string}|null;
  summary:string;
  hiddenTestSummary?:Grade;
+ voiceReview?:VoiceReview;
  ranked:false;
 };
 export function buildEvaluation(review:z.infer<typeof codeReviewSchema>|null,now=new Date()):Evaluation{
