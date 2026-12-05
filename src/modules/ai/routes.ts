@@ -1,5 +1,5 @@
 import type { Keyring } from '../../infrastructure/encryption/credentials.js';
-import { getGeminiKey } from '../credentials/credentials.js';
+import { getProviderKey } from '../credentials/credentials.js';
 import { Hono } from 'hono';
 import type { Db } from 'mongodb';
 import type { Auth } from '../auth/auth.js';
@@ -14,7 +14,7 @@ export function createAiRoutes(db:Db,auth:Auth,model:string,ring:Keyring,adminKe
   let nextAllowed=0;
   router.post('/admin/ai/refine',requireSession(auth),requireAdmin(),async c=>{
     let key:string;
-    try{key=await getGeminiKey(db,c.get('user').id,ring,true);}catch(error){
+    try{key=await getProviderKey(db,c.get('user').id,ring,true);}catch(error){
       if(!(error instanceof AppError)||error.code!=='AI_KEY_REQUIRED')throw error;
       if(!adminKey)throw new AppError(503,'ADMIN_AI_NOT_CONFIGURED','Connect your admin Gemini key in Admin settings');
       key=adminKey;

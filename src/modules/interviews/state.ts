@@ -20,6 +20,7 @@ export type Interview = {
   finishedAt?: Date;
   lastSeenAt?: Date;
   reconnectUsedMs?: number;
+  groqTurnAfter?: Date;
   hiddenTestSummary?: import('./grading.js').Grade;
   evaluation?: Evaluation;
   evaluationLeaseUntil?: Date;
