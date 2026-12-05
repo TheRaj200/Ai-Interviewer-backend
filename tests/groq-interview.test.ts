@@ -4,7 +4,7 @@ import {ObjectId,type Db} from 'mongodb';
 import {AppError} from '../src/core/errors.js';
 import {createInterviewRoutes} from '../src/modules/interviews/routes.js';
 import {generateInterviewQuestion} from '../src/modules/ai/generation.js';
-import {GROQ_MODEL} from '../src/infrastructure/ai/groq.js';
+import {GROQ_MODEL,verifyGroq} from '../src/infrastructure/ai/groq.js';
 import {encryptCredential,decryptCredential} from '../src/infrastructure/encryption/credentials.js';
 import type {Auth} from '../src/modules/auth/auth.js';
 
@@ -80,4 +80,16 @@ it('terminates an active Groq turn on provider quota exhaustion',async()=>{
   vi.stubGlobal('fetch',async()=>new Response(null,{status:429}));
   expect((await turn(new FormData())).status).toBe(429);
   expect(JSON.stringify(writes.mock.calls)).toContain('provider_quota');
+});
+it('verifies Groq keys with reasoning effort and sufficient token budget',async()=>{
+  const transport=vi.fn(async(_url:string,init:RequestInit)=>{
+    expect(JSON.parse(String(init.body))).toMatchObject({model:GROQ_MODEL,reasoning_effort:'low',max_completion_tokens:256});
+    return chat('OK');
+  });
+  vi.stubGlobal('fetch',transport);
+  expect(await verifyGroq(key)).toBe('OK');
+});
+it('maps retired or missing Groq models to 422 AI_MODEL_UNAVAILABLE',async()=>{
+  vi.stubGlobal('fetch',async()=>Response.json({error:{code:'model_not_found',type:'invalid_request_error',message:'model missing'}},{status:404}));
+  await expect(verifyGroq(key)).rejects.toMatchObject({status:422,code:'AI_MODEL_UNAVAILABLE'});
 });

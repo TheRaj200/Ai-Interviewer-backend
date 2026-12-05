@@ -5,7 +5,13 @@ export class AppError extends Error {
     readonly status: ContentfulStatusCode,
     readonly code: string,
     message: string,
-    readonly diagnostic?: { provider: 'gemini'; stage: 'list_models' | 'get_model' | 'generate_content'; upstreamStatus: number; reason: string; model: string },
+    readonly diagnostic?: {
+      provider: 'gemini' | 'groq';
+      stage: 'list_models' | 'get_model' | 'generate_content' | 'chat' | 'transcriptions';
+      upstreamStatus: number;
+      reason: string;
+      model: string;
+    },
   ) {
     super(message);
     this.name = 'AppError';

@@ -44,8 +44,16 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     maxSize: 128 * 1024,
     onError: () => { throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request payload too large'); },
   });
+  const draftBody = bodyLimit({
+    maxSize: 256 * 1024,
+    onError: () => { throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Code draft exceeds payload limit'); },
+  });
   const audioBody = bodyLimit({maxSize: 1024*1024, onError:()=>{throw new AppError(413,'PAYLOAD_TOO_LARGE','Voice answer exceeds 1 MB');}});
-  app.use('/api/*',(c,next)=> (c.req.method==='POST' && /^\/api\/v1\/interviews\/[a-f0-9]{24}\/groq-turn$/i.test(c.req.path)?audioBody:normalBody)(c,next));
+  app.use('/api/*',(c,next)=> {
+    if (c.req.method==='POST' && /^\/api\/v1\/interviews\/[a-f0-9]{24}\/groq-turn$/i.test(c.req.path)) return audioBody(c,next);
+    if (c.req.method==='PUT' && /^\/api\/v1\/interviews\/[a-f0-9]{24}\/draft$/i.test(c.req.path)) return draftBody(c,next);
+    return normalBody(c,next);
+  });
 
   app.use('/api/v1/*', requireTrustedOrigin(options.frontendOrigin));
   app.use('/api/v1/*', createRateLimiter());
