@@ -39,6 +39,19 @@ it('retries once when Groq generates invalid test cases',async()=>{
   expect(await generateInterviewQuestion(key,GROQ_MODEL,selection,'React',[])).toEqual(good);
   expect(transport).toHaveBeenCalledTimes(2);
 });
+it('normalizes raw JSON test case objects and deduplicates extra cases in one call',async()=>{
+  const rawQuestion={
+    title:'Sum',prompt:'Implement solve(input)',referenceAnswer:'Sum array',rubric:['a','b','c'],
+    samples:[{input:[1,2],expected:3},{input:[2,3],expected:5},{input:[1,2],expected:3}],
+    hiddenTests:[{input:[0],expected:0},{input:[4,5],expected:9},{input:[-1,1],expected:0},{input:[10],expected:10}],
+  };
+  const transport=vi.fn(async()=>chat(JSON.stringify(rawQuestion)));
+  vi.stubGlobal('fetch',transport);
+  const out=await generateInterviewQuestion(key,GROQ_MODEL,selection,'React',[]);
+  expect(out.samples).toEqual([{input:'[1,2]',expected:'3'},{input:'[2,3]',expected:'5'}]);
+  expect(out.hiddenTests).toHaveLength(4);
+  expect(transport).toHaveBeenCalledTimes(1);
+});
 function room(status='followup',provider='groq'){
   const id=new ObjectId();
   const summary={status:'completed',passed:2,failed:1,total:3,expectedValues:'ai_generated_unverified'};

@@ -30,10 +30,45 @@ export function parseGenerated<T>(raw: string, schema: z.ZodType<T>): T {
   catch { throw new AppError(502, 'INVALID_AI_OUTPUT', 'AI returned an invalid response. Try again.'); }
 }
 
-async function generate<T>(key:string, model:string, instruction:string, input:unknown, schema:z.ZodType<T>, signal?:AbortSignal, provider:Provider='gemini') {
+function normalizeCases(raw: unknown, kind: z.infer<typeof interviewSelection>['kind']): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || kind === 'theory') return raw;
+  const obj = { ...(raw as Record<string, unknown>) };
+  const seen = new Set<string>();
+  const cleanList = (list: unknown, max: number) => {
+    if (!Array.isArray(list)) return list;
+    const out: { input: string; expected: string }[] = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Record<string, unknown>;
+      if (entry.input === undefined || entry.expected === undefined) continue;
+      const inputStr = typeof entry.input === 'string' ? entry.input.trim() : JSON.stringify(entry.input);
+      const expectedStr = typeof entry.expected === 'string' ? entry.expected.trim() : JSON.stringify(entry.expected);
+      if (!inputStr || !expectedStr) continue;
+      try {
+        const key = canonicalJson(JSON.parse(inputStr));
+        canonicalJson(JSON.parse(expectedStr));
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ input: inputStr, expected: expectedStr });
+        if (out.length >= max) break;
+      } catch {
+        // Keep invalid string so strict validation/retry handles it.
+        out.push({ input: inputStr, expected: expectedStr });
+      }
+    }
+    return out;
+  };
+  if ('samples' in obj) obj.samples = cleanList(obj.samples, 3);
+  if ('hiddenTests' in obj) obj.hiddenTests = cleanList(obj.hiddenTests, 5);
+  return obj;
+}
+
+async function generate<T>(key:string, model:string, instruction:string, input:unknown, schema:z.ZodType<T>, signal?:AbortSignal, provider:Provider='gemini', preprocess?: (parsed: unknown) => unknown) {
   if(provider==='groq') {
     const raw=await groqChat(key,model,instruction+' Return JSON matching this schema: '+JSON.stringify(z.toJSONSchema(schema)),input,true,signal);
-    return parseGenerated(raw,schema);
+    if (!preprocess) return parseGenerated(raw,schema);
+    try { return schema.parse(preprocess(JSON.parse(raw))); }
+    catch { throw new AppError(502, 'INVALID_AI_OUTPUT', 'AI returned an invalid response. Try again.'); }
   }
   let raw:string;
   try {
@@ -51,7 +86,9 @@ async function generate<T>(key:string, model:string, instruction:string, input:u
   } catch(error) {
     throw generationError(error,model);
   }
-  return parseGenerated(raw,schema);
+  if (!preprocess) return parseGenerated(raw,schema);
+  try { return schema.parse(preprocess(JSON.parse(raw))); }
+  catch { throw new AppError(502, 'INVALID_AI_OUTPUT', 'AI returned an invalid response. Try again.'); }
 }
 
 export async function refineQuestion(key:string,model:string,draft:z.infer<typeof questionInput>,topic:string,signal?:AbortSignal) {
@@ -68,7 +105,7 @@ export async function generateInterviewQuestion(key:string,model:string,selectio
       ? baseInstruction
       : baseInstruction + ' IMPORTANT RETRY NOTE: Your previous response had invalid or duplicate test cases. Verify JSON.parse succeeds on every input and expected string, 2 <= samples.length <= 3, 3 <= hiddenTests.length <= 5, and no two inputs are identical.';
     try {
-      const question = await generate(key,model,instruction,payload,interviewContent,signal,selection.provider);
+      const question = await generate(key,model,instruction,payload,interviewContent,signal,selection.provider,parsed => normalizeCases(parsed, selection.kind));
       if (selection.kind === 'theory') return {...question,samples:[],hiddenTests:[]};
       if (!validTestCases(question.samples,question.hiddenTests)) {
         throw new AppError(502,'INVALID_AI_OUTPUT','AI returned invalid test cases. Try again.');
