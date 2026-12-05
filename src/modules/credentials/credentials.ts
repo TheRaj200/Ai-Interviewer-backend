@@ -5,7 +5,7 @@ import { AppError } from '../../core/errors.js';
 import { requireSession, requireAdmin, type AppContext } from '../../middleware/auth.js';
 import type { Auth } from '../auth/auth.js';
 import { encryptCredential, decryptCredential, type EncryptedCredential, type Keyring } from '../../infrastructure/encryption/credentials.js';
-import { validateGeminiKey } from '../../infrastructure/ai/gemini.js';
+import { validateGeminiKey, verifyGenerationAccess } from '../../infrastructure/ai/gemini.js';
 
 type Credential = EncryptedCredential & { userId: string; provider: 'gemini'; updatedAt: Date; revision: number };
 const input = z.object({ apiKey: z.string().trim().min(20).max(256).regex(/^[A-Za-z0-9_.-]+$/) }).strict();
@@ -77,7 +77,9 @@ export function createCredentialRoutes(db: Db, auth: Auth, ring: Keyring, model:
   router.post(path+'/validate', session, async c => {
     const userId = c.get('user').id;
     limit(userId);
-    await validateGeminiKey(await getGeminiKey(db, userId, ring, admin), model);
+    const key = await getGeminiKey(db, userId, ring, admin);
+    if (!admin && c.req.query('generation') === '1') await verifyGenerationAccess(key, model);
+    else await validateGeminiKey(key, model);
     return c.json({ data: { valid: true } });
   });
   return router;

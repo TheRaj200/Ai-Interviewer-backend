@@ -13,6 +13,12 @@ describe('Gemini diagnostics',()=>{
    expect(error.diagnostic).toMatchObject({stage:'generate_content',upstreamStatus:status,reason});
    expect(error.message+JSON.stringify(error.diagnostic)).not.toContain('private-marker');
  });
+ it('recognizes a restricted free tier without retaining the raw provider message',()=>{
+   const error=generationError(Object.assign(new Error(JSON.stringify({error:{status:'PERMISSION_DENIED',message:'The Gemini API free tier is not available for this project. private-marker'}})),{status:403}),'gemini-test');
+   expect(error.diagnostic?.reason).toBe('FREE_TIER_UNAVAILABLE');
+   expect(error.message).toContain('Google AI Studio Projects');
+   expect(error.message).not.toContain('private-marker');
+ });
  it('extracts only allowlisted reasons',()=>expect(providerReason({error:{details:[{reason:'API_KEY_INVALID',metadata:{key:'secret'}}]}})).toBe('API_KEY_INVALID'));
  it('never copies arbitrary upstream text',()=>expect(providerReason({error:{message:'secret',status:'secret',details:[{reason:'secret'}]}})).toBe('UNKNOWN'));
  it('distinguishes model and authentication errors',()=>{
