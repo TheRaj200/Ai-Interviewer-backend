@@ -40,7 +40,8 @@ function room(status='followup',provider='groq'){
   const routes=createInterviewRoutes(db as unknown as Db,auth as unknown as Auth,ring,'gemini-test');
   routes.onError((err,c)=>err instanceof AppError?c.json({code:err.code},err.status):c.json({code:'unexpected'},500));
   const turn=(form:FormData)=>routes.request('/interviews/'+id+'/groq-turn',{method:'POST',body:form});
-  return {turn,writes};
+  const speak=(text:string)=>routes.request('/interviews/'+id+'/groq-speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+  return {turn,speak,writes};
 }
 it('uses the locked code, grade and transcribed answer without revealing hidden cases or persisting speech',async()=>{
   const {turn,writes}=room();
@@ -92,4 +93,16 @@ it('verifies Groq keys with reasoning effort and sufficient token budget',async(
 it('maps retired or missing Groq models to 422 AI_MODEL_UNAVAILABLE',async()=>{
   vi.stubGlobal('fetch',async()=>Response.json({error:{code:'model_not_found',type:'invalid_request_error',message:'model missing'}},{status:404}));
   await expect(verifyGroq(key)).rejects.toMatchObject({status:422,code:'AI_MODEL_UNAVAILABLE'});
+});
+it('synthesizes WAV speech for active Groq interviews and blocks Gemini interviews',async()=>{
+  const {speak}=room('introduction','groq');
+  const wav=Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00','binary');
+  vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+    expect(url).toBe('https://api.groq.com/openai/v1/audio/speech');
+    return new Response(wav,{status:200,headers:{'Content-Type':'audio/wav'}});
+  }));
+  const res=await speak('Hello! Let us solve this problem.');
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('audio/wav');
+  expect((await room('introduction','gemini').speak('Hi')).status).toBe(409);
 });

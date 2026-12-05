@@ -7,7 +7,7 @@ export class AppError extends Error {
     message: string,
     readonly diagnostic?: {
       provider: 'gemini' | 'groq';
-      stage: 'list_models' | 'get_model' | 'generate_content' | 'chat' | 'transcriptions';
+      stage: 'list_models' | 'get_model' | 'generate_content' | 'chat' | 'transcriptions' | 'speech';
       upstreamStatus: number;
       reason: string;
       model: string;
