@@ -92,7 +92,9 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
         throw error;
       }
       try {
-        const question = await generateInterviewQuestion(key, model, selection, String(topic.name), [], c.req.raw.signal);
+        const previous=await rows.find({userId,'selection.topicSlug':selection.topicSlug,'question.title':{$type:'string'}},{projection:{'question.title':1},maxTimeMS:3000}).sort({createdAt:-1}).limit(20).toArray();
+        const previousTitles=previous.flatMap(p=>p.question?.title?[p.question.title]:[]);
+        const question = await generateInterviewQuestion(key, model, selection, String(topic.name), previousTitles, c.req.raw.signal);
         const started = new Date();
         const updated = await rows.findOneAndUpdate({ _id: id, userId, status: 'generating', active: true, revision: 1, deadline: { $gt: started } },
           { $set: { status: 'active', question, lastSeenAt: started, reconnectUsedMs: 0, draft: '', deadline: new Date(started.getTime() + durationMs(selection)) }, $inc: { revision: 1 } }, { returnDocument: 'after' });

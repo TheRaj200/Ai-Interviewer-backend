@@ -24,7 +24,7 @@ type Standing={userId:string;total:number;reachedAt:Date;topics:number};
 type Candidate={_id:ObjectId;userId:string;selection:{topicSlug:string;kind:string};status:string;active:boolean;finishedAt?:Date;trustedAssessment?:unknown};
 
 export function qualifyingPoints(row:Candidate):number|null{
- if(row.status!=='submitted'||row.active||!row.finishedAt||!Number.isFinite(row.finishedAt.getTime())||row.selection.kind==='theory')return null;
+ if(row.status!=='submitted'||row.active||!row.finishedAt||!Number.isFinite(row.finishedAt.getTime())||!['coding','debugging'].includes(row.selection.kind))return null;
  const result=trustedAssessment.safeParse(row.trustedAssessment);
  if(!result.success)return null;
  return Object.values(result.data.scores).reduce((total,value)=>total+value,0);

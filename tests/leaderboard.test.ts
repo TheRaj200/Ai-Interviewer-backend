@@ -9,5 +9,6 @@ describe('Leaderboard qualification',()=>{
  it('rejects browser and static review evidence',()=>expect(qualifyingPoints({...row,trustedAssessment:{...evidence,source:'browser'}})).toBeNull());
  it('rejects terminated or active sessions',()=>{expect(qualifyingPoints({...row,status:'terminated'})).toBeNull();expect(qualifyingPoints({...row,active:true})).toBeNull();});
  it('rejects missing evidence and unsupported theory scoring',()=>{expect(qualifyingPoints({...row,trustedAssessment:null})).toBeNull();expect(qualifyingPoints({...row,selection:{topicSlug:'javascript',kind:'theory'}})).toBeNull();});
+ it('rejects unknown question kinds',()=>expect(qualifyingPoints({...row,selection:{topicSlug:'javascript',kind:'unknown'}})).toBeNull());
  it('rejects scores beyond category limits',()=>expect(qualifyingPoints({...row,trustedAssessment:{...evidence,scores:{...evidence.scores,coding:31}}})).toBeNull());
 });
