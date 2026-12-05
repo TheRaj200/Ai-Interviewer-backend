@@ -128,3 +128,14 @@ it('synthesizes WAV speech for active Groq interviews and blocks Gemini intervie
   expect(res.headers.get('content-type')).toBe('audio/wav');
   expect((await room('introduction','gemini').speak('Hi')).status).toBe(409);
 });
+it('falls back without response_format when Groq returns 400 json_validate_failed',async()=>{
+  const cases=[1,2,3,4,5].map(x=>({input:String(x),expected:String(x+1)}));
+  const question={title:'Fallback',prompt:'Implement solve(input)',referenceAnswer:'Add one',rubric:['a','b','c'],samples:cases.slice(0,2),hiddenTests:cases.slice(2)};
+  const transport=vi.fn()
+    .mockResolvedValueOnce(Response.json({error:{code:'json_validate_failed',type:'invalid_request_error',message:'bad json'}},{status:400}))
+    .mockResolvedValueOnce(chat('```json\n'+JSON.stringify(question)+'\n```'));
+  vi.stubGlobal('fetch',transport);
+  expect(await generateInterviewQuestion(key,GROQ_MODEL,selection,'React',[])).toEqual(question);
+  expect(transport).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(transport.mock.calls[1]?.[1]?.body)).response_format).toBeUndefined();
+});

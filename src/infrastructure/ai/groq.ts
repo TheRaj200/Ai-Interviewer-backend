@@ -8,6 +8,7 @@ const allowedGroqCodes = new Set([
   'invalid_api_key',
   'rate_limit_exceeded',
   'insufficient_quota',
+  'json_validate_failed',
   'invalid_request_error',
   'context_length_exceeded',
 ]);
@@ -57,16 +58,57 @@ async function groqRaw(key: string, path: 'chat/completions' | 'audio/transcript
 async function groqRequest(key: string, path: 'chat/completions' | 'audio/transcriptions', body: FormData | string, model: string, signal?: AbortSignal) {
   return (await groqRaw(key, path, body, model, signal)).json();
 }
+function extractJson(text: string): string {
+  const trimmed = text.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  if (fenced?.[1]) return fenced[1].trim();
+  const start = trimmed.indexOf('{');
+  const end = trimmed.lastIndexOf('}');
+  if (start >= 0 && end > start) return trimmed.slice(start, end + 1);
+  return trimmed;
+}
+
 export async function groqChat(key:string, model:string, instruction:string, input:unknown, json:boolean, signal?:AbortSignal, maxTokens=4096) {
-  const response = await groqRequest(key,'chat/completions',JSON.stringify({
-    model, messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify(input)}],
-    max_completion_tokens:maxTokens,
+  const requestBody = (useJsonMode: boolean, extraInstruction = '') => JSON.stringify({
+    model,
+    messages: [
+      { role: 'system', content: extraInstruction ? instruction + ' ' + extraInstruction : instruction },
+      { role: 'user', content: JSON.stringify(input) },
+    ],
+    max_completion_tokens: maxTokens,
     ...(model.startsWith('openai/gpt-oss-') ? { reasoning_effort: 'low' } : {}),
-    ...(json?{response_format:{type:'json_object'}}:{}),
-  }), model, signal);
+    ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
+  });
+
+  let response: { choices?: Array<{ message?: { content?: unknown } }> };
+  try {
+    response = await groqRequest(key, 'chat/completions', requestBody(json), model, signal);
+  } catch (error) {
+    if (
+      json &&
+      error instanceof AppError &&
+      error.diagnostic?.upstreamStatus === 400 &&
+      (error.diagnostic.reason === 'json_validate_failed' || error.diagnostic.reason === 'invalid_request_error') &&
+      !signal?.aborted
+    ) {
+      response = await groqRequest(
+        key,
+        'chat/completions',
+        requestBody(false, 'Output ONLY a valid raw JSON object with no markdown fences or surrounding text.'),
+        model,
+        signal,
+      );
+      const fallbackContent = response?.choices?.[0]?.message?.content;
+      if (typeof fallbackContent !== 'string' || !fallbackContent.trim()) {
+        throw new AppError(502, 'INVALID_AI_OUTPUT', 'Groq returned an empty answer.');
+      }
+      return extractJson(fallbackContent);
+    }
+    throw error;
+  }
   const content=response?.choices?.[0]?.message?.content;
   if(typeof content!=='string'||!content.trim())throw new AppError(502,'INVALID_AI_OUTPUT','Groq returned an empty answer.');
-  return content.trim();
+  return json ? extractJson(content) : content.trim();
 }
 export function verifyGroq(key:string) {
   return groqChat(key,GROQ_MODEL,'Reply OK.','Ready?',false,undefined,256);
