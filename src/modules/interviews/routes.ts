@@ -208,6 +208,9 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
       if(error instanceof MongoServerError&&error.code===11000)throw new AppError(429,'AI_RATE_LIMITED','Voice token already requested. Try again shortly');
       throw error;
     }
+    // Keep the persistent one-minute issuance cooldown even if a provider
+    // request times out: its outcome may be ambiguous. Return a precise code
+    // for configuration failures instead of attempting to use an admin key.
     const key=await getGeminiKey(db,row.userId,ring);
     const grant=await createLiveToken(key,liveModel,{title:row.question.title,prompt:row.question.prompt},row.selection.language,row.deadline,row.status==='followup'?row.draft??'':undefined);
     const current=await owned(c.req.param('id'),row.userId);
