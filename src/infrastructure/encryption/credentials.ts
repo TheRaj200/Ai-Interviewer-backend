@@ -17,28 +17,28 @@ export function parseKeyring(raw: string, current: number): Keyring {
   return { current, keys };
 }
 
-function aad(userId: string, version: number) {
-  return Buffer.from(JSON.stringify(['gemini', userId, version]));
+function aad(userId: string, version: number, provider: 'gemini'|'groq') {
+  return Buffer.from(JSON.stringify([provider, userId, version]));
 }
 
-export function encryptCredential(value: string, userId: string, ring: Keyring): EncryptedCredential {
+export function encryptCredential(value: string, userId: string, ring: Keyring, provider: 'gemini'|'groq'='gemini'): EncryptedCredential {
   const key = ring.keys.get(ring.current);
   if (!key) throw new Error('Encryption key missing');
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad(userId, ring.current));
+  cipher.setAAD(aad(userId, ring.current,provider));
   const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return { ciphertext: ciphertext.toString('base64'), nonce: nonce.toString('base64'), authTag: cipher.getAuthTag().toString('base64'), keyVersion: ring.current };
 }
 
-export function decryptCredential(value: EncryptedCredential, userId: string, ring: Keyring): string {
+export function decryptCredential(value: EncryptedCredential, userId: string, ring: Keyring, provider: 'gemini'|'groq'='gemini'): string {
   const key = ring.keys.get(value.keyVersion);
   if (!key) throw new Error('Encryption key missing');
   const nonce = Buffer.from(value.nonce, 'base64');
   const tag = Buffer.from(value.authTag, 'base64');
   if (nonce.length !== 12 || tag.length !== 16) throw new Error('Invalid encrypted credential');
   const decipher = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
-  decipher.setAAD(aad(userId, value.keyVersion));
+  decipher.setAAD(aad(userId, value.keyVersion,provider));
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(Buffer.from(value.ciphertext, 'base64')), decipher.final()]).toString('utf8');
 }

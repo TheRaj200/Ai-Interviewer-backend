@@ -1,0 +1,83 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {randomBytes} from 'node:crypto';
+import {ObjectId,type Db} from 'mongodb';
+import {AppError} from '../src/core/errors.js';
+import {createInterviewRoutes} from '../src/modules/interviews/routes.js';
+import {generateInterviewQuestion} from '../src/modules/ai/generation.js';
+import {GROQ_MODEL} from '../src/infrastructure/ai/groq.js';
+import {encryptCredential,decryptCredential} from '../src/infrastructure/encryption/credentials.js';
+import type {Auth} from '../src/modules/auth/auth.js';
+
+afterEach(()=>vi.unstubAllGlobals());
+const ring={current:1,keys:new Map([[1,randomBytes(32)]])};
+const selection={provider:'groq',topicSlug:'react',difficulty:'easy',kind:'coding',language:'hinglish'} as const;
+const key='test-groq-placeholder';
+const encrypted=encryptCredential(key,'user',ring,'groq');
+const chat=(content:string)=>Response.json({choices:[{message:{content}}]});
+it('binds encrypted credentials to the provider',()=>{
+  expect(decryptCredential(encrypted,'user',ring,'groq')).toBe(key);
+  expect(()=>decryptCredential(encrypted,'user',ring)).toThrow();
+});
+it('generates fresh structured questions through Groq',async()=>{
+  const cases=[1,2,3,4,5].map(x=>({input:String(x),expected:String(x+1)}));
+  const question={title:'Increment',prompt:'Implement solve(input)',referenceAnswer:'Add one',rubric:['contract','output','complexity'],samples:cases.slice(0,2),hiddenTests:cases.slice(2)};
+  const transport=vi.fn(async(url:string,init:RequestInit)=>{
+    expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(JSON.parse(String(init.body))).toMatchObject({model:GROQ_MODEL,response_format:{type:'json_object'}});
+    return chat(JSON.stringify(question));
+  });
+  vi.stubGlobal('fetch',transport);
+  expect(await generateInterviewQuestion(key,GROQ_MODEL,selection,'React',[])).toEqual(question);
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+function room(status='followup',provider='groq'){
+  const id=new ObjectId();
+  const summary={status:'completed',passed:2,failed:1,total:3,expectedValues:'ai_generated_unverified'};
+  const row={_id:id,userId:'user',active:true,selection:{...selection,provider},status,deadline:new Date(Date.now()+90000),question:{prompt:'Implement solve(input)',hiddenTests:[{input:'private-case'}]},draft:'function solve(input){return input+1}',model:GROQ_MODEL,hiddenTestSummary:summary};
+  const writes=vi.fn(async()=>({modifiedCount:1}));
+  const db={collection:(name:string)=>name==='ai_credentials'?{findOne:async(filter:unknown)=>{expect(filter).toEqual({userId:'user',provider:'groq'});return encrypted;}}:{findOne:async()=>row,updateOne:writes}};
+  const auth={api:{getSession:async()=>({user:{id:'user'}})}};
+  const routes=createInterviewRoutes(db as unknown as Db,auth as unknown as Auth,ring,'gemini-test');
+  routes.onError((err,c)=>err instanceof AppError?c.json({code:err.code},err.status):c.json({code:'unexpected'},500));
+  const turn=(form:FormData)=>routes.request('/interviews/'+id+'/groq-turn',{method:'POST',body:form});
+  return {turn,writes};
+}
+it('uses the locked code, grade and transcribed answer without revealing hidden cases or persisting speech',async()=>{
+  const {turn,writes}=room();
+  const form=new FormData();
+  form.set('audio',new File(['mock recording'],'answer.webm',{type:'audio/webm'}));
+  form.set('consent','true');
+  form.set('question','Why increment?');
+  const calls:string[]=[];
+  vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{
+    calls.push(url);
+    if(url.endsWith('/transcriptions'))return Response.json({text:'candidate explanation'});
+    const payload=JSON.parse(String(init.body)).messages[1].content;
+    expect(payload).toContain('candidate explanation');
+    expect(payload).toContain('function solve');
+    expect(payload).toContain('"passed":2');
+    expect(payload).not.toContain('private-case');
+    return chat('What happens with negative input?');
+  });
+  const response=await turn(form);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({data:{answer:'candidate explanation',question:'What happens with negative input?'}});
+  expect(calls).toHaveLength(2);
+  expect(JSON.stringify(writes.mock.calls)).not.toContain('candidate explanation');
+});
+it('gates voice by provider, phase and upload consent',async()=>{
+  const transport=vi.fn();
+  vi.stubGlobal('fetch',transport);
+  expect((await room('active').turn(new FormData())).status).toBe(409);
+  expect((await room('followup','gemini').turn(new FormData())).status).toBe(409);
+  const form=new FormData();
+  form.set('audio',new File(['audio'],'a.webm',{type:'audio/webm'}));
+  expect((await room().turn(form)).status).toBe(400);
+  expect(transport).not.toHaveBeenCalled();
+});
+it('terminates an active Groq turn on provider quota exhaustion',async()=>{
+  const {turn,writes}=room();
+  vi.stubGlobal('fetch',async()=>new Response(null,{status:429}));
+  expect((await turn(new FormData())).status).toBe(429);
+  expect(JSON.stringify(writes.mock.calls)).toContain('provider_quota');
+});

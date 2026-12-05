@@ -40,10 +40,12 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     c.header('Cache-Control', 'no-store');
     await next();
   });
-  app.use('/api/*', bodyLimit({
+  const normalBody = bodyLimit({
     maxSize: 128 * 1024,
     onError: () => { throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request payload too large'); },
-  }));
+  });
+  const audioBody = bodyLimit({maxSize: 1024*1024, onError:()=>{throw new AppError(413,'PAYLOAD_TOO_LARGE','Voice answer exceeds 1 MB');}});
+  app.use('/api/*',(c,next)=> (c.req.method==='POST' && /^\/api\/v1\/interviews\/[a-f0-9]{24}\/groq-turn$/i.test(c.req.path)?audioBody:normalBody)(c,next));
 
   app.use('/api/v1/*', requireTrustedOrigin(options.frontendOrigin));
   app.use('/api/v1/*', createRateLimiter());
@@ -79,6 +81,7 @@ export function createApp(options: { frontendOrigin: string; logger: Logger; rea
     if (options.ai) {
       app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model));
       app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model, true));
+      app.route('/api/v1', createCredentialRoutes(options.db, auth, options.ai.ring, options.ai.model, false, 'groq'));
       app.route('/api/v1', createAiRoutes(options.db, auth, options.ai.model, options.ai.ring, options.ai.adminKey));
       app.route('/api/v1', createInterviewRoutes(options.db, auth, options.ai.ring, options.ai.model, options.ai.liveModel));
     }
