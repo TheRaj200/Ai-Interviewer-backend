@@ -1,6 +1,7 @@
 import {Hono} from 'hono';
 import {ObjectId,type Db,type Filter,type Document,type MongoClient} from 'mongodb';
 import {AppError} from '../../core/errors.js';
+import {rubric,rubricVersion,rankingPolicy} from '../interviews/rubric.js';
 import {z} from 'zod';
 import type {Auth} from '../auth/auth.js';
 import {requireSession,requireAdmin,type AppContext} from '../../middleware/auth.js';
@@ -10,6 +11,7 @@ const statuses=['generating','active','extension_offer','followup','submitted','
 const requestIdSchema=z.string().uuid();
 export async function ensureMonitoringIndexes(db:Db){
  await db.collection('audit_logs').createIndex({createdAt:1},{expireAfterSeconds:7776000});
+ await db.collection('interviews').createIndex({createdAt:1});
  await db.collection('interviews').createIndex({active:1,deadline:1});
  await db.collection('interviews').createIndex({status:1,_id:-1});
 }
@@ -71,6 +73,30 @@ export function createMonitoringRoutes(db:Db,auth:Auth,client?:MongoClient){
  router.get('/admin/interviews',session,admin,async c=>{
   const q=pageSchema.extend({status:z.enum(statuses).optional()}).parse(c.req.query());
   return c.json(await page(db,'interviews',q.status?{status:q.status}:{},{userId:1,'selection.topicSlug':1,'selection.kind':1,'selection.difficulty':1,'selection.language':1,status:1,active:1,createdAt:1,deadline:1,finishedAt:1,reason:1,model:1,'evaluation.assessedScore':1,'evaluation.assessedMax':1},q));
+ });
+ router.get('/admin/analytics',session,admin,async c=>{
+  const {days}=z.object({days:z.coerce.number().int().refine(n=>[7,30,90].includes(n)).default(30)}).parse(c.req.query());
+  const now=new Date();const since=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-days+1));
+  const match={createdAt:{$gte:since,$lte:now}};
+  const assessed={$and:[{$eq:['$status','submitted']},{$eq:['$evaluation.evidence','static_code_review']},{$eq:['$evaluation.assessedMax',45]},{$isNumber:'$evaluation.assessedScore'},{$gte:['$evaluation.assessedScore',0]},{$lte:['$evaluation.assessedScore',45]}]};
+  const [result]=await db.collection('interviews').aggregate([
+   {$match:match},
+   {$project:{status:1,topic:'$selection.topicSlug',kind:'$selection.kind',difficulty:'$selection.difficulty',day:{$dateToString:{format:'%Y-%m-%d',date:'$createdAt',timezone:'UTC'}},percent:{$cond:[assessed,{$multiply:[{$divide:['$evaluation.assessedScore',45]},100]},null]}}},
+   {$facet:{
+    daily:[{$group:{_id:'$day',started:{$sum:1},submitted:{$sum:{$cond:[{$eq:['$status','submitted']},1,0]}},terminated:{$sum:{$cond:[{$eq:['$status','terminated']},1,0]}}}},{$sort:{_id:1}}],
+    topics:[{$group:{_id:'$topic',started:{$sum:1},submitted:{$sum:{$cond:[{$eq:['$status','submitted']},1,0]}},assessed:{$sum:{$cond:[{$ne:['$percent',null]},1,0]}},average:{$avg:'$percent'}}},{$sort:{started:-1,_id:1}},{$limit:50}],
+    difficulty:[{$group:{_id:'$difficulty',count:{$sum:1}}}],
+    kinds:[{$group:{_id:'$kind',count:{$sum:1}}}]
+   }}
+  ],{maxTimeMS:5000}).toArray();
+  return c.json({data:{days,since,asOf:now,daily:result?.daily??[],topics:result?.topics??[],difficulty:result?.difficulty??[],kinds:result?.kinds??[]}});
+ });
+ router.get('/admin/scoring',session,admin,c=>c.json({data:{version:rubricVersion,categories:rubric,total:rubric.reduce((sum,r)=>sum+r.max,0),currentAssessedMax:45,policy:rankingPolicy,editable:false}}));
+ router.get('/admin/leaderboard-audit',session,admin,async c=>{
+  const q=pageSchema.parse(c.req.query());
+  const ledger=await page(db,'points_ledger',{}, {userId:1,topicSlug:1,interviewId:1,points:1,qualifiedAt:1},q);
+  const [awards,standings]=await Promise.all([db.collection('points_ledger').countDocuments({},{maxTimeMS:3000}),db.collection('leaderboard_totals').countDocuments({},{maxTimeMS:3000})]);
+  return c.json({...ledger,awards,standings,policy:rankingPolicy});
  });
  router.get('/admin/error-logs',session,admin,async c=>{
   const q=pageSchema.extend({requestId:requestIdSchema.optional()}).parse(c.req.query());

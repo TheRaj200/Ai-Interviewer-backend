@@ -1,4 +1,5 @@
 import { MongoServerError, type Db, type MongoClient, type ObjectId } from 'mongodb';
+import {rubricVersion} from '../interviews/rubric.js';
 import { z } from 'zod';
 import { AppError } from '../../core/errors.js';
 
@@ -11,7 +12,7 @@ const categoryScores=z.object({
  explanation:z.number().int().min(0).max(5),
 }).strict();
 export const trustedAssessment=z.object({
- version:z.literal(1),
+ version:z.literal(rubricVersion),
  source:z.literal('trusted_server'),
  difficultyVerified:z.literal(true),
  executionVerified:z.literal(true),

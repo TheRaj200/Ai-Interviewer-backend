@@ -1,3 +1,4 @@
+import {rubric,rubricVersion} from './rubric.js';
 import type { Grade } from './grading.js';
 import { z } from 'zod';
 const text=z.string().trim().min(1).max(500);
@@ -24,13 +25,6 @@ export type Evaluation={
  ranked:false;
 };
 export function buildEvaluation(review:z.infer<typeof codeReviewSchema>|null,now=new Date()):Evaluation{
- const categories=[
- {key:'technical',label:'Technical knowledge',score:null,max:30},
- {key:'coding',label:'Coding / debugging (static review)',score:review?.coding??null,max:30},
- {key:'problemSolving',label:'Problem solving (static review)',score:review?.problemSolving??null,max:15},
- {key:'communication',label:'Communication clarity',score:null,max:10},
- {key:'english',label:'English proficiency',score:null,max:10},
- {key:'explanation',label:'Code explanation',score:null,max:5},
- ];
- return {version:1,evidence:review?'static_code_review':'none',assessedAt:now,categories,assessedScore:categories.reduce((sum,c)=>sum+(c.score??0),0),assessedMax:categories.reduce((sum,c)=>sum+(c.score===null?0:c.max),0),strengths:review?.strengths??[],improvements:review?.improvements??[],complexity:review?.complexity??null,summary:review?.summary??'No assessable code evidence was available. Voice answers are not captured for scoring in this preview.',ranked:false};
+ const categories=rubric.map(c=>({...c,label:c.key==='coding'||c.key==='problemSolving'?c.label+' (static review)':c.label,score:c.key==='coding'?review?.coding??null:c.key==='problemSolving'?review?.problemSolving??null:null}));
+ return {version:rubricVersion,evidence:review?'static_code_review':'none',assessedAt:now,categories,assessedScore:categories.reduce((sum,c)=>sum+(c.score??0),0),assessedMax:categories.reduce((sum,c)=>sum+(c.score===null?0:c.max),0),strengths:review?.strengths??[],improvements:review?.improvements??[],complexity:review?.complexity??null,summary:review?.summary??'No assessable code evidence was available. Voice answers are not captured for scoring in this preview.',ranked:false};
 }
