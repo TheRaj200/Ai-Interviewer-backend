@@ -1,0 +1,254 @@
+# Original planning board — text snapshot
+
+Source: https://www.tldraw.com/f/w32NZLJ7iMSgHziN3IBom
+
+Captured 2026-12-05. All 248 nonempty text shapes, sorted vertically then horizontally. Coordinates preserve approximate graph layout; arrows and visual grouping are not reproduced. The live board is authoritative for relationships. Historical proposals conflict with later decisions; consult PROJECT_HANDOFF.md before implementing.
+
+- (x=0, y=0) 01 — USER PANEL & PRODUCT FLOW
+- (x=238, y=0) AI presents task and constraints
+- (x=505, y=0) Proposed 100-point rubric
+- (x=624, y=0) Select topic, difficulty, language
+- (x=713, y=0) User web app: video room and code editor
+- (x=718, y=0) Login / Signup
+- (x=900, y=0) Admin login and role check
+- (x=900, y=0) Confirmed requirements
+- (x=1598, y=0) Topics
+- (x=2240, y=0) 02 — REALTIME AI INTERVIEW
+- (x=3825, y=0) Decisions to finalize
+- (x=888, y=96) Live media
+- (x=746, y=197) Dashboard
+- (x=1517, y=197) Questions: theory / coding / debugging
+- (x=2136, y=221) Admin users and audit logs
+- (x=238, y=244) Show starter code, examples, allowed languages
+- (x=505, y=244) Technical 30 / Coding 30 / Problem solving 15
+- (x=640, y=244) Users
+- (x=904, y=244) Admin dashboard
+- (x=2250, y=244) Audio / transcript retention and provider policy
+- (x=3150, y=244) Difficulty fairness and theory-only scoring
+- (x=4050, y=244) Timer expiry, reconnect and abandoned attempts
+- (x=4500, y=244) Code retention, supported languages and sandbox
+- (x=0, y=268) No video recording or storage
+- (x=1350, y=268) One leaderboard award per user and topic
+- (x=1800, y=268) Admin-approved question publishing
+- (x=2700, y=268) First valid score vs best-score replacement
+- (x=3600, y=268) English scoring rubric and language mix
+- (x=4950, y=268) Leaderboard tie-break and public display consent
+- (x=5400, y=268) AI avatar, provider and tech stack
+- (x=450, y=292) AI listens and waits naturally
+- (x=624, y=292) Camera and mic permission
+- (x=900, y=292) Silent timed coding rounds
+- (x=1293, y=292) Code execution API
+- (x=54, y=315) Interview ends
+- (x=381, y=315) Admin panel
+- (x=813, y=395) AI mock interview
+- (x=25, y=418) Topic practice
+- (x=1350, y=442) Manage scoring rules and leaderboard audits
+- (x=0, y=489) Manage topics and difficulty
+- (x=450, y=489) Manage question bank
+- (x=860, y=489) Interview attempts: topic / difficulty / language / status
+- (x=900, y=489) Manage users and interviews
+- (x=1800, y=489) Analytics and audit logs
+- (x=2013, y=513) Question versions: draft / published
+- (x=849, y=536) No video recording or storage
+- (x=399, y=560) AI greets candidate
+- (x=475, y=560) Daily activity
+- (x=11, y=583) Valid completed attempt?
+- (x=238, y=583) Set timer from question complexity
+- (x=343, y=583) Question management and AI refinement
+- (x=1293, y=583) Isolated sandbox: CPU memory and timeout limits
+- (x=0, y=639) JavaScript / React / Node.js / DSA / System Design
+- (x=813, y=639) Choose topic, difficulty and English / Hindi / Hinglish
+- (x=505, y=661) Clarity 10 / English 10 / Code explanation 5
+- (x=955, y=685) Theory-only scoring weights: TBD
+- (x=175, y=781) No
+- (x=208, y=781) Yes
+- (x=450, y=781) Add question as draft
+- (x=399, y=828) AI selects approved question
+- (x=549, y=828) Points award ledger: UNIQUE user_id + topic_id
+- (x=1449, y=852) Interview question attempts
+- (x=1899, y=852) Reference answers and scoring rubric
+- (x=2349, y=852) Test cases / starter code / time limit
+- (x=0, y=875) Practice attempts
+- (x=238, y=875) Example: 10 or 20 minutes
+- (x=999, y=875) No video file fields
+- (x=818, y=922) Realtime AI voice and turn detection
+- (x=574, y=924) Yes
+- (x=238, y=946) Published question bank
+- (x=1338, y=970) Test results
+- (x=0, y=978) Easy / Medium / Hard
+- (x=813, y=978) Live interview room
+- (x=478, y=1025) Question type
+- (x=238, y=1120) AI enters silent mode
+- (x=297, y=1120) Question type
+- (x=0, y=1125) No leaderboard points
+- (x=505, y=1125) Calculate score using rubric
+- (x=1575, y=1167) Code submissions and test results
+- (x=400, y=1172) Theory
+- (x=625, y=1172) Coding / debugging
+- (x=438, y=1191) Leaderboard totals and rank
+- (x=888, y=1191) Feedback and score breakdown
+- (x=818, y=1214) Interview orchestrator and question selection
+- (x=1268, y=1214) No video persistence; audio retention TBD
+- (x=0, y=1223) Published questions and AI feedback
+- (x=813, y=1223) Feedback and performance score
+- (x=175, y=1267) Theory
+- (x=444, y=1267) Coding or bug finding
+- (x=254, y=1364) User edits code
+- (x=955, y=1370) First valid attempt rule: proposed
+- (x=505, y=1393) Save attempt and feedback
+- (x=294, y=1413) No, time remains
+- (x=413, y=1413) Timer expires
+- (x=887, y=1459) Weak topic analytics and recommendations
+- (x=675, y=1513) Task, starter code, test cases, reference solution, time
+- (x=250, y=1514) Score and daily streak
+- (x=1154, y=1514) Weak topics and recommendations
+- (x=1630, y=1514) Points eligibility check
+- (x=700, y=1538) Interview history
+- (x=713, y=1553) Timer and silent coding state
+- (x=1163, y=1553) Code and answer evaluation
+- (x=0, y=1561) Run sample tests in sandbox
+- (x=225, y=1561) Question and reference answer
+- (x=494, y=1608) Open editor and explain task
+- (x=684, y=1661) Award already exists for user + topic?
+- (x=1511, y=1759) Global leaderboard
+- (x=1163, y=1798) Scoring and feedback
+- (x=460, y=1852) AI Refine button
+- (x=494, y=1852) Start complexity-based timer
+- (x=0, y=1853) Show pass / fail and errors
+- (x=680, y=1882) Yes
+- (x=905, y=1882) No
+- (x=625, y=1901) No
+- (x=0, y=2042) Backend API and auth
+- (x=713, y=2042) Points ledger and leaderboard
+- (x=1163, y=2042) Weak topics and recommendations
+- (x=331, y=2050) AI proposes improved answer / explanation
+- (x=494, y=2097) Silent coding mode: no unsolicited AI speech
+- (x=96, y=2098) Submit final code?
+- (x=595, y=2199) Proposed: auto-submit current code
+- (x=955, y=2250) Atomic insert into points ledger
+- (x=785, y=2287) Database
+- (x=294, y=2295) Yes
+- (x=331, y=2436) Admin reviews, edits and validates
+- (x=494, y=2436) User writes code or fixes bug
+- (x=669, y=2508) Continue
+- (x=955, y=2542) Unique constraint prevents double award
+- (x=355, y=2639) Save submitted code and run hidden tests
+- (x=344, y=2680) Run code in sandbox against test cases
+- (x=513, y=2728) Approve?
+- (x=625, y=2840) Yes
+- (x=505, y=2881) No new points; practice score remains visible
+- (x=955, y=2881) Update global leaderboard total and rank
+- (x=355, y=2931) AI analyzes test results and code
+- (x=472, y=2972) Submit or time expires?
+- (x=457, y=3099) Save and publish
+- (x=669, y=3169) Finish
+- (x=730, y=3173) History and personal progress
+- (x=355, y=3176) Ask about specific lines, edge cases and complexity
+- (x=450, y=3296) Available for users and AI interviewer
+- (x=494, y=3514) Save final code attempt
+- (x=355, y=3515) User explains approach aloud
+- (x=569, y=3588) Edit via new draft version or unpublish
+- (x=494, y=3758) Analyze code, tests, complexity and approach
+- (x=355, y=3759) Score coding and explanation
+- (x=0, y=3782) Ask question, stop speaking, listen
+- (x=355, y=4004) Resume live interview
+- (x=494, y=4097) Ask line-specific why / how follow-ups
+- (x=0, y=4121) Wait for complete answer
+- (x=269, y=4389) Evaluate and ask contextual follow-up
+- (x=414, y=4681) More questions?
+- (x=574, y=4841) No
+- (x=399, y=5148) Feedback and scores
+- (x=174, y=5393) History / streak / weak topics
+- (x=624, y=5393) Leaderboard eligibility
+- (x=0, y=5917) 03 — PROPOSED SYSTEM ARCHITECTURE
+- (x=1903, y=5917) 04 — PROPOSED DATA MODEL
+- (x=0, y=8703) 05 — LEADERBOARD & POINTS RULES
+- (x=1565, y=8703) 06 — CODING & BUG-FINDING ROUND
+- (x=0, y=13231) 07 — ADMIN PANEL & QUESTION PUBLISHING
+- (x=2410, y=13231) 08 — PRIVACY & OPEN DECISIONS
+- (x=0, y=17581) 09 — FINAL STACK / SUPERSEDES EARLIER PROPOSALS
+- (x=1260, y=17581) 10 — CONFIRMED PRODUCT RULES
+- (x=2520, y=17581) 11 — DETAILED SYSTEM ARCHITECTURE
+- (x=3780, y=17581) 12 — INTERVIEW STATE AND RECOVERY
+- (x=5040, y=17581) 13 — DATA / SECURITY / PERFORMANCE
+- (x=6300, y=17581) 14 — DEPLOYMENT GATES AND NEXT DESIGN
+- (x=0, y=17716) React + Vite + TypeScript strict + Tailwind + selective shadcn/ui
+- (x=1260, y=17716) English / Hindi / Hinglish; technical score independent of language; English bonus
+- (x=2520, y=17716) Browser: lazy user/admin routes, same-origin REST via Vercel rewrite, private responses no-store
+- (x=3780, y=17716) Create session with pinned question versions, language, rubric and server deadline
+- (x=5040, y=17716) Credentials separate collection: AES-256-GCM unique nonce, auth tag, key version, user/provider AAD; master secret outside DB
+- (x=6300, y=17716) Vercel Hobby personal noncommercial demo only; commercial alternative evaluate separately
+- (x=0, y=17881) React Router / TanStack Query / Zustand / React Hook Form / Zod
+- (x=1260, y=17881) First valid completed interview per user + topic awards points once; all attempts saved
+- (x=2520, y=17881) Hono middleware: request ID, Zod, Better Auth session, RBAC, rate limit, error handling
+- (x=3780, y=17881) AI_SPEAKING -> LISTENING -> PROCESSING_ANSWER; contextual turn detection
+- (x=5040, y=17881) Owner-only credential access; recent reauth for updates; no key in logs, URLs, browser storage or admin responses
+- (x=6300, y=17881) Render cold start, memory and CPU limits; Atlas storage and throughput constraints
+- (x=0, y=18046) CodeMirror 6 lazy loaded; AudioWorklet; Web Worker + QuickJS WASM practice
+- (x=1260, y=18046) Tie: total points descending, qualifying submission time ascending, user ID ascending
+- (x=2520, y=18046) Domain modules: users, topics, question bank, practice, interviews, code attempts, scores, leaderboard, activity, recommendations, admin, credentials
+- (x=3780, y=18046) CODING_MODE -> EXTENSION_PENDING -> CODING_MODE or FINAL_SUBMISSION
+- (x=5040, y=18046) Unique userId + topicId ledger index; leaderboard compound totalPoints DESC, reachedAt ASC, userId ASC
+- (x=6300, y=18046) Free Gemini quota and model availability depend on user project; billing may apply
+- (x=0, y=18211) Hono + Node 24 LTS + Better Auth minimal + native MongoDB driver + Pino
+- (x=1260, y=18211) AI listens to complete audio answer; local camera preview only; no video uploads or storage
+- (x=2520, y=18211) MongoDB singleton client; pool 10 initial; indexed queries and atomic state transitions
+- (x=3780, y=18211) One atomic 10-minute extension; proposed 30s prompt timeout; server timestamps
+- (x=5040, y=18211) Indexed pagination; precomputed scores and topic stats; aggregation for analytics; bounded cache
+- (x=6300, y=18211) Public ranked mode blocked until trusted audio evidence and isolated hidden-test runner validated
+- (x=0, y=18376) Hono RPC / Zod / REST; pnpm monorepo; Vitest / Playwright / k6
+- (x=1260, y=18376) Coding round: silent AI; timer expires -> offer +10 minutes once; No -> submit; second expiry -> auto-submit
+- (x=2520, y=18376) Practice audio: browser direct Gemini Live with short-lived restricted ephemeral token; backend issues token
+- (x=3780, y=18376) Debounced draft autosave; reconnect fetches state and deadline; final submission idempotent
+- (x=5040, y=18376) Server-side deadline and idempotency; hidden tests never exposed; isolated runner no network/secrets and bounded CPU/memory
+- (x=6300, y=18376) Next: detailed collections / indexes, API contracts, module boundaries, security test cases, roadmap
+- (x=0, y=18541) Vercel static frontend + Render backend + MongoDB Atlas M0; same region where available
+- (x=1260, y=18541) Admin drafts question / reference answer / tests; AI refine; human approval then publish
+- (x=2520, y=18541) Ranked audio: trusted evidence collection and backend evaluation required; client transcript not trusted
+- (x=3780, y=18541) ANALYZING_CODE -> contextual follow-up -> GENERATING_FEEDBACK -> COMPLETED
+- (x=5040, y=18541) No raw video storage; proposed no raw audio storage; review Gemini provider retention and eligibility
+- (x=6300, y=18541) No implementation yet; proposed tuning values require benchmarks
+- (x=0, y=18706) Gemini Live + @google/genai + persistent encrypted BYOK; no LangChain or Redis
+- (x=1260, y=18706) BYOK: setup once, encrypted backend persistence, update/remove only, never return raw key
+- (x=2520, y=18706) Sample code tests in browser worker; hidden tests in separate trusted isolated runner (hosting unresolved)
+- (x=3780, y=18706) Quota failure -> paused session; reconnect/resume only with valid credential; no duplicate awards
+- (x=5040, y=18706) Warm p95 <300ms target, RAM <350MB target; validate using k6, not assumed throughput
+- (x=2520, y=18871) Server score validation + transaction: award ledger, leaderboard totals, topic stats; no client score trust
+- (x=0, y=19496) 15 — DATABASE SCHEMA / AUTH & CONTENT
+- (x=1260, y=19496) 16 — DATABASE SCHEMA / INTERVIEWS & CODE
+- (x=2520, y=19496) 17 — DATABASE SCHEMA / POINTS & ANALYTICS
+- (x=3780, y=19496) 18 — ATOMIC FINALIZATION / RANKING
+- (x=5040, y=19496) 19 — INDEXES / STORAGE / QUERY DESIGN
+- (x=0, y=19631) users: id, name, email, role, timezone, publicProfile, createdAt; Better Auth owns auth fields
+- (x=1260, y=19631) interviews: userId, topicId, language, difficulty, mode, status, state, stateVersion, questionVersionIds, rubricVersion, submittedAt, finalScore, awardStatus; index userId+createdAt DESC+id
+- (x=2520, y=19631) points_ledger: userId, topicId, interviewId, points, submittedAt; unique userId+topicId; first valid ranked attempt only
+- (x=3780, y=19631) Validate trusted evidence, question versions, rubric and final submission; record server submission timestamp
+- (x=5040, y=19631) Native Mongo driver singleton; initial pool max 10 min 0; projection and bounded page sizes
+- (x=0, y=19811) sessions / accounts / verifications: Better Auth adapter schema and indexes; expiry policy per adapter
+- (x=1260, y=19811) interview_attempts: interviewId, ordinal, questionVersionId, answer evidence reference if allowed, score breakdown, feedback; unique interviewId+ordinal
+- (x=2520, y=19811) user_stats: userId unique, totalPoints, reachedAt, completedInterviews, currentStreak, longestStreak, lastActiveDate; leaderboard index totalPoints DESC+reachedAt ASC+userId ASC
+- (x=3780, y=19811) Ranked eligibility: trusted scoring and runner required; practice never awards public ranking points
+- (x=5040, y=19811) Only indexes supporting actual access patterns; validate via explain executionStats; monitor index storage
+- (x=0, y=19991) ai_credentials: userId, provider, ciphertext, nonce, tag, keyVersion, status, timestamps; unique userId+provider
+- (x=1260, y=19991) code_submissions: attemptId, revision, code, status, testSummary, submittedAt; unique attemptId+revision; final snapshot immutable
+- (x=2520, y=19991) topic_stats: userId, topicId, attemptCount, scoreSum, bestScore, lastPracticedAt; unique userId+topicId
+- (x=3780, y=19991) Serialize ranked finalization per user or reserve first eligible submitted attempt; retries reuse same interviewId
+- (x=5040, y=19991) Question list: topicId+status+difficulty+id; optional no-difficulty index only if measured
+- (x=0, y=20171) topics: slug, name, status, sortOrder; unique slug
+- (x=1260, y=20171) Coding deadline and extensionUsed stored server-side; atomic compare-and-set stateVersion; bounded draft autosave
+- (x=2520, y=20171) daily_activity: userId, localDate, timezoneSnapshot, completedCount; unique userId+localDate
+- (x=3780, y=20171) Mongo transaction: finalize attempt once; unique topic ledger insert if eligible; increment user stats only on new award; update topic and activity stats once
+- (x=5040, y=20171) History: userId+createdAt DESC+id DESC; code lookup attemptId+revision; topic stats unique key
+- (x=0, y=20351) questions: topicId, type, difficulty, status, publishedVersionId; index topicId+status+difficulty+id
+- (x=1260, y=20351) practice_attempts: userId, questionVersionId, topicId, score, completedAt; index userId+completedAt DESC
+- (x=2520, y=20351) recommendations: userId unique, bounded items, generatedAt, sourceStatsVersion; overwrite latest
+- (x=3780, y=20351) reachedAt = max of qualifying submission timestamps contributing to total; equal points sort reachedAt ASC then userId ASC
+- (x=5040, y=20351) Leaderboard: totalPoints DESC+reachedAt ASC+userId ASC; cursor lexicographic filter
+- (x=0, y=20531) question_versions: questionId, version, prompt, referenceAnswer, rubric, starterCode, bounded tests, duration; unique questionId+version; immutable once published
+- (x=1260, y=20531) No raw video/audio storage; transcript retention pending; avoid raw media and unlimited embedded arrays
+- (x=2520, y=20531) audit_logs: actorId, action, targetId, requestId, createdAt; index createdAt; retention policy pending; never store secrets
+- (x=3780, y=20531) Duplicate key or transient transaction: retry safely, reconcile award status; never double increment
+- (x=5040, y=20531) Aggregation for admin trends and weak topics; match early, project minimal fields; precompute common dashboard stats
+- (x=3780, y=20711) Use cursor pagination by full compound sort key; no full leaderboard aggregation per request
+- (x=5040, y=20711) TTL only disposable records with expiresAt; never expire ledger or durable history silently; retention quotas TBD
+- (x=5040, y=20891) Atlas M0 capacity benchmark; avoid assuming throughput; test concurrency, duplicate awards, storage growth and cold starts
