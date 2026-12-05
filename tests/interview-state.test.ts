@@ -9,7 +9,7 @@ const row: Interview & { _id: ObjectId } = {
 };
 describe('Interview state', () => {
   it.each(['coding', 'debugging'] as const)('opens %s with a bounded introduction', kind => {
-    const opening = openingPhase({...row.selection, kind}, now);
+    const opening = openingPhase({...row.selection, kind}, now, true);
     expect(opening.status).toBe('introduction');
     expect(opening.deadline.getTime() - now.getTime()).toBe(120_000);
     const intro = {...row, ...opening};
@@ -17,9 +17,12 @@ describe('Interview state', () => {
     expect(deadlineTransition(intro, now)).toBeNull();
     expect(deadlineTransition(intro, opening.deadline)).toMatchObject({status:'terminated',active:false,reason:'introduction_expired'});
   });
+  it('preserves the coding timer for older clients', () => {
+    expect(openingPhase(row.selection, now, false)).toEqual({status:'active',deadline:new Date(now.getTime()+durationMs(row.selection))});
+  });
   it('starts theory immediately', () => {
     const selection = {...row.selection, kind:'theory' as const};
-    expect(openingPhase(selection, now)).toEqual({status:'active',deadline:new Date(now.getTime()+durationMs(selection))});
+    expect(openingPhase(selection, now, true)).toEqual({status:'active',deadline:new Date(now.getTime()+durationMs(selection))});
   });
   it('sets server duration', () => {
     expect(durationMs(row.selection)).toBe(20*60_000);

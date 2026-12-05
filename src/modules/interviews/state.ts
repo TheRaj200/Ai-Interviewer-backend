@@ -28,11 +28,11 @@ export type Interview = {
 export function durationMs(selection: Interview['selection']) {
   return (selection.kind === 'theory' ? 10 : selection.difficulty === 'hard' ? 20 : 10) * 60_000;
 }
-export function openingPhase(selection: Interview['selection'], now: Date) {
-  const theory = selection.kind === 'theory';
+export function openingPhase(selection: Interview['selection'], now: Date, supportsIntroduction: boolean) {
+  const startImmediately = selection.kind === 'theory' || !supportsIntroduction;
   return {
-    status: theory ? 'active' as const : 'introduction' as const,
-    deadline: new Date(now.getTime() + (theory ? durationMs(selection) : 120_000)),
+    status: startImmediately ? 'active' as const : 'introduction' as const,
+    deadline: new Date(now.getTime() + (startImmediately ? durationMs(selection) : 120_000)),
   };
 }
 export function expired(row: Pick<Interview,'deadline'>, now: Date) {

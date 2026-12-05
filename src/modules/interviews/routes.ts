@@ -16,7 +16,7 @@ import { generateInterviewQuestion, interviewSelection, reviewSubmittedCode, rev
 import { openingPhase, durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
-const startSchema = interviewSelection.extend({ requestId: z.string().uuid() }).strict();
+const startSchema = interviewSelection.extend({ requestId: z.string().uuid(), supportsIntroduction: z.literal(true).optional() }).strict();
 export async function ensureInterviewIndexes(db: Db) {
   const rows = db.collection<Interview>('interviews');
   await rows.createIndex({ userId: 1 }, { unique: true, partialFilterExpression: { active: true } });
@@ -64,7 +64,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
     return c.json({ data: current?.active ? publicInterview(current) : null });
   });
   router.post('/interviews', session, async c => {
-    const { requestId, ...selection } = startSchema.parse(await c.req.json());
+    const { requestId, supportsIntroduction, ...selection } = startSchema.parse(await c.req.json());
     const userId = c.get('user').id;
     const existing = await rows.findOne({ userId, requestId });
     if (existing) {
@@ -97,7 +97,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
         const question = await generateInterviewQuestion(key, model, selection, String(topic.name), previousTitles, c.req.raw.signal);
         const started = new Date();
         const updated = await rows.findOneAndUpdate({ _id: id, userId, status: 'generating', active: true, revision: 1, deadline: { $gt: started } },
-          { $set: { ...openingPhase(selection, started), question, lastSeenAt: started, reconnectUsedMs: 0, draft: '' }, $inc: { revision: 1 } }, { returnDocument: 'after' });
+          { $set: { ...openingPhase(selection, started, supportsIntroduction === true), question, lastSeenAt: started, reconnectUsedMs: 0, draft: '' }, $inc: { revision: 1 } }, { returnDocument: 'after' });
         if (!updated) throw new AppError(409, 'INTERVIEW_EXPIRED', 'Interview could not be started');
         return c.json({ data: publicInterview(updated) }, 201);
       } catch (error) {
