@@ -65,5 +65,8 @@ Latest frontend session fix 8c14bb3 passed CI; earlier 04a2c03 centers loader/re
 5. Production hardening: comprehensive admin audit, retention/deletion, auth race checks, dependency and sandbox review, deterministic installs, integration tests, Playwright and k6 load/memory/cold-start measurements, deployment docs.
 6. Final board compliance and actual production smoke test before release.
 
+## Interview generation verification
+Interview preflight now makes a short user-initiated generation request with the saved personal key and configured text model. Saving a credential still checks model metadata. Generation errors record an allowlisted provider classification and request ID. A confirmed generation failure clears the browser start request ID for retry. A successful full interview still requires a project with active Gemini generation access.
+
 ## Working conventions
 Read AGENTS.md then this file and relevant current source. Do not blindly replace strings: assert expected match and inspect diffs. Use git status and latest main; do not overwrite owner changes. Run pnpm typecheck/test/build as appropriate and verify CI after push. No destructive changes to DB or deployment without authorization. Do not create false mock statistics or claim preview UI is a screenshot. Clearly report unresolved failures. Update handoff for meaningful decisions. If original board and later conversation conflict, preserve confirmed current product rules and flag unresolved conflicts rather than silently inventing a decision.

@@ -36,6 +36,7 @@ export function generationError(error: unknown, model: string) {
      // Only retain fixed classifications. Provider text may contain user data.
      const message = typeof body?.error?.message === 'string' ? body.error.message : '';
      if (/reported as leaked/i.test(message)) reason = 'API_KEY_LEAKED';
+     else if (/free[ -]tier (?:is )?(?:not available|unavailable|restricted)/i.test(message)) reason = 'FREE_TIER_UNAVAILABLE';
      else if (/project has been denied access/i.test(message)) reason = 'PROJECT_ACCESS_DENIED';
      else if (/user location is not supported/i.test(message)) reason = 'LOCATION_UNSUPPORTED';
    } catch { /* Transport failures may have no provider JSON. */ }
@@ -44,11 +45,23 @@ export function generationError(error: unknown, model: string) {
  const detail = status ? ` (Google HTTP ${status}, ${reason}, ${model}).` : '.';
  if (reason === 'API_KEY_LEAKED' || reason === 'API_KEY_INVALID' || reason === 'API_KEY_EXPIRED')
    return new AppError(422,'INVALID_AI_KEY','Google rejected the saved Gemini credential'+detail,diagnostic);
+ if (reason === 'FREE_TIER_UNAVAILABLE' || reason === 'PROJECT_ACCESS_DENIED')
+   return new AppError(422,'AI_GENERATION_DENIED','Google restricted generation for this project. Check its Status and Billing Tier in Google AI Studio Projects'+detail,diagnostic);
  if (status === 401 || status === 403)
    return new AppError(422,'AI_GENERATION_DENIED','Google denied content generation for this credential and model'+detail,diagnostic);
  if (status === 429) return new AppError(429,'AI_RATE_LIMITED','Gemini generation quota or rate limit reached'+detail,diagnostic);
  if (status === 404) return new AppError(422,'AI_MODEL_UNAVAILABLE','Google could not serve the configured generation model'+detail,diagnostic);
  return new AppError(503,'AI_UNAVAILABLE','Gemini generation failed'+detail,diagnostic);
+}
+
+export async function verifyGenerationAccess(apiKey: string, model: string) {
+ try {
+   await geminiClient(apiKey).models.generateContent({
+     model, contents:'Reply OK.', config:{maxOutputTokens:8,abortSignal:AbortSignal.timeout(12000)},
+   });
+ } catch (error) {
+   throw generationError(error, model);
+ }
 }
 
 export async function validateGeminiKey(apiKey:string,model:string){
