@@ -1,6 +1,18 @@
 import {describe,it,expect} from 'vitest';
-import {providerReason,validationError} from '../src/infrastructure/ai/gemini.js';
+import {generationError,providerReason,validationError} from '../src/infrastructure/ai/gemini.js';
 describe('Gemini diagnostics',()=>{
+ it.each([
+   [403,'PERMISSION_DENIED','AI_GENERATION_DENIED'],
+   [401,'UNAUTHENTICATED','AI_GENERATION_DENIED'],
+   [400,'API_KEY_INVALID','INVALID_AI_KEY'],
+   [429,'RESOURCE_EXHAUSTED','AI_RATE_LIMITED'],
+ ])('classifies generation HTTP %i with %s', (status,reason,code)=>{
+   const provider=Object.assign(new Error(JSON.stringify({error:{message:'private-marker',details:[{reason}]}})),{status});
+   const error=generationError(provider,'gemini-test');
+   expect(error.code).toBe(code);
+   expect(error.diagnostic).toMatchObject({stage:'generate_content',upstreamStatus:status,reason});
+   expect(error.message+JSON.stringify(error.diagnostic)).not.toContain('private-marker');
+ });
  it('extracts only allowlisted reasons',()=>expect(providerReason({error:{details:[{reason:'API_KEY_INVALID',metadata:{key:'secret'}}]}})).toBe('API_KEY_INVALID'));
  it('never copies arbitrary upstream text',()=>expect(providerReason({error:{message:'secret',status:'secret',details:[{reason:'secret'}]}})).toBe('UNKNOWN'));
  it('distinguishes model and authentication errors',()=>{

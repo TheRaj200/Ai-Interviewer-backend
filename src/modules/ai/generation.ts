@@ -1,6 +1,6 @@
 import {canonicalJson} from '../interviews/json-values.js';
 import { z } from 'zod';
-import { geminiClient } from '../../infrastructure/ai/gemini.js';
+import { geminiClient, generationError } from '../../infrastructure/ai/gemini.js';
 import { AppError } from '../../core/errors.js';
 import { codeReviewSchema,voiceReviewSchema } from '../interviews/evaluation.js';
 import { questionInput } from '../questions/questions.js';
@@ -43,10 +43,7 @@ async function generate<T>(key:string, model:string, instruction:string, input:u
     });
     raw=response.text??'';
   } catch(error) {
-    const status=typeof error==='object'&&error!==null&&'status' in error?Number(error.status):0;
-    if(status===429)throw new AppError(429,'AI_RATE_LIMITED','Gemini quota or rate limit reached');
-    if(status===401||status===403)throw new AppError(422,'INVALID_AI_KEY','Gemini rejected the credential');
-    throw new AppError(503,'AI_UNAVAILABLE','Gemini request failed. Try again.');
+    throw generationError(error,model);
   }
   return parseGenerated(raw,schema);
 }
