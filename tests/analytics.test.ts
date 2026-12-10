@@ -13,3 +13,11 @@ describe('Analytics',()=>{
   expect(result.streak).toBe(2);
  });
 });
+
+it('selects the latest 20 assessments by completion time, not creation order',()=>{
+ const evaluation=buildEvaluation({coding:20,problemSolving:10,strengths:[],improvements:['Practice'],complexity:{time:'O(n)',space:'O(1)',reasoning:'Linear scan'},summary:'Reviewed'});
+ const rows=Array.from({length:21},(_,i)=>({...row,evaluation,finishedAt:new Date(Date.UTC(2026,0,i+1))}));
+ const result=summarize(rows,now);
+ expect(result.trend.map(item=>item.date)).toEqual(rows.slice(1).map(item=>item.finishedAt));
+ expect(rows[0]?.finishedAt).toEqual(new Date(Date.UTC(2026,0,1)));
+});

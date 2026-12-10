@@ -4,6 +4,8 @@ export function utcDay(date:Date){return date.toISOString().slice(0,10);}
 export function summarize(rows:AnalyticsRow[],now=new Date()){
  const completed=rows.filter(r=>r.status==='submitted');
  const scored=completed.filter(r=>r.evaluation?.evidence==='static_code_review'&&r.evaluation.assessedMax===45);
+ const completionDate=(r:AnalyticsRow)=>r.finishedAt??r.submittedAt??r.createdAt;
+ const trendRows=[...scored].sort((a,b)=>completionDate(b).getTime()-completionDate(a).getTime()).slice(0,20).reverse();
  const percentage=(r:AnalyticsRow)=>Math.round(100*r.evaluation!.assessedScore/r.evaluation!.assessedMax);
  const average=(items:AnalyticsRow[])=>items.length?Math.round(items.reduce((s,r)=>s+percentage(r),0)/items.length):null;
  const topics=new Map<string,{completed:number;scored:AnalyticsRow[]}>();
@@ -14,5 +16,5 @@ export function summarize(rows:AnalyticsRow[],now=new Date()){
  let streak=0;while(days.has(utcDay(day))){streak++;day=new Date(day.getTime()-86400000);}
  const topicStats=[...topics].map(([topicSlug,item])=>({topicSlug,completed:item.completed,assessed:item.scored.length,average:average(item.scored)})).sort((a,b)=>a.topicSlug.localeCompare(b.topicSlug));
  const weakest=topicStats.filter(t=>t.assessed>=2&&t.average!==null).sort((a,b)=>a.average!-b.average!||a.topicSlug.localeCompare(b.topicSlug))[0];
- return {completed:completed.length,terminated:rows.filter(r=>r.status==='terminated').length,assessed:scored.length,average:average(scored),streak,timezone:'UTC',topics:topicStats,trend:scored.slice(0,20).reverse().map(r=>({date:r.finishedAt??r.submittedAt??r.createdAt,topicSlug:r.selection.topicSlug,percentage:percentage(r)})),recommendation:weakest&&weakest.average!<70?{topicSlug:weakest.topicSlug,reason:'Review this topic: your recent static code assessments average below 70%.'}:null};
+ return {completed:completed.length,terminated:rows.filter(r=>r.status==='terminated').length,assessed:scored.length,average:average(scored),streak,timezone:'UTC',topics:topicStats,trend:trendRows.map(r=>({date:completionDate(r),topicSlug:r.selection.topicSlug,percentage:percentage(r)})),recommendation:weakest&&weakest.average!<70?{topicSlug:weakest.topicSlug,reason:'Review this topic: your recent static code assessments average below 70%.'}:null};
 }
