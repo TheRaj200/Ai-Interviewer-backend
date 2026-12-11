@@ -15,3 +15,23 @@ describe('Practice cases',()=>{
  });
  it('preserves old questions without cases',()=>expect(()=>validatePracticeCases(questionInput.parse(base))).not.toThrow());
 });
+
+describe('Practice case JSON compatibility',()=>{
+ it.each(['1e999','-1e999','9007199254740993','-9007199254740993'])('rejects unsupported number %s in inputs and expected outputs',value=>{
+  for(const sample of [{input:value,expected:'0'},{input:'0',expected:value}]){
+   expect(()=>validatePracticeCases(questionInput.parse({...base,samples:[sample]}))).toThrow();
+  }
+ });
+ it('rejects deeply nested JSON in inputs and expected outputs',()=>{
+  const nested='['.repeat(42)+'0'+']'.repeat(42);
+  for(const sample of [{input:nested,expected:'0'},{input:'0',expected:nested}]){
+   expect(()=>validatePracticeCases(questionInput.parse({...base,samples:[sample]}))).toThrow();
+  }
+ });
+ it('accepts supported numeric boundaries and finite decimals',()=>{
+  expect(()=>validatePracticeCases(questionInput.parse({...base,samples:[{input:'9007199254740991',expected:'-9007199254740991'},{input:'0.125',expected:'-0.25'}]}))).not.toThrow();
+ });
+ it('rejects numerically equivalent duplicate inputs',()=>{
+  expect(()=>validatePracticeCases(questionInput.parse({...base,samples:[{input:'1.0',expected:'1'}],hiddenTests:[{input:'1e0',expected:'1'}]}))).toThrow();
+ });
+});

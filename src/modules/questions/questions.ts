@@ -4,6 +4,7 @@ import { ObjectId, type Db, type Filter } from 'mongodb';
 import { AppError } from '../../core/errors.js';
 import { requireSession, requireAdmin, type AppContext } from '../../middleware/auth.js';
 import type { Auth } from '../auth/auth.js';
+import { canonicalJson } from '../interviews/json-values.js';
 
 const difficulty = z.enum(['easy', 'medium', 'hard']);
 const kind = z.enum(['theory', 'coding', 'debugging']);
@@ -20,21 +21,15 @@ export const questionInput = z.object({
   hiddenTests:z.array(practiceCase).max(5).optional(),
 }).strict();
 type Content = z.infer<typeof questionInput>;
-function canonical(value:unknown):string{
- if(value===null||typeof value!=='object')return JSON.stringify(value);
- if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
- const obj=value as Record<string,unknown>;
- return '{'+Object.keys(obj).sort().map(k=>JSON.stringify(k)+':'+canonical(obj[k])).join(',')+'}';
-}
 export function validatePracticeCases(content:Content){
  const cases=[...(content.samples??[]),...(content.hiddenTests??[])];
  if(content.kind==='theory'&&cases.length)throw new AppError(422,'INVALID_TEST_CASES','Theory questions cannot contain test cases');
  const seen=new Set<string>();
  for(const item of cases){
   try{
-   const key=canonical(JSON.parse(item.input));canonical(JSON.parse(item.expected));
+   const key=canonicalJson(JSON.parse(item.input));canonicalJson(JSON.parse(item.expected));
    if(seen.has(key))throw new Error('duplicate');seen.add(key);
-  }catch{throw new AppError(422,'INVALID_TEST_CASES','Test cases must contain valid JSON and distinct inputs');}
+  }catch{throw new AppError(422,'INVALID_TEST_CASES','Test cases must contain supported JSON values and distinct inputs');}
  }
 }
 export function publicPractice(published:Content & {version:number;publishedAt:Date}){
