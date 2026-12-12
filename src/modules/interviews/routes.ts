@@ -14,7 +14,7 @@ import { AppError } from '../../core/errors.js';
 import { createLiveToken } from '../../infrastructure/ai/live.js';
 import { getProviderKey } from '../credentials/credentials.js';
 import { generateInterviewQuestion, interviewSelection, reviewSubmittedCode, reviewConversation } from '../ai/generation.js';
-import { openingPhase, durationMs, deadlineTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
+import { openingPhase, durationMs, expirationTransition, reconnectTransition, EXTENSION_MS, lockCode, publicInterview, type Interview } from './state.js';
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
 const startSchema = interviewSelection.extend({ requestId: z.string().uuid(), supportsIntroduction: z.literal(true).optional() }).strict();
@@ -36,8 +36,7 @@ export function createInterviewRoutes(db: Db, auth: Auth, ring: Keyring, model: 
   async function expire(row: WithId<Interview>): Promise<WithId<Interview>> {
     for (let attempt=0; attempt<4; attempt++) {
       const now = new Date();
-      const reconnect = reconnectTransition(row, now);
-      const change = reconnect?.status === 'terminated' ? reconnect : deadlineTransition(row, now);
+      const change = expirationTransition(row, now);
       if (!change) return row;
       const updated = await rows.findOneAndUpdate({ _id: row._id, userId: row.userId, active: true, revision: row.revision },
         { $set: change, $inc: { revision: 1 } }, { returnDocument: 'after' });

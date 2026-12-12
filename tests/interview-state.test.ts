@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ObjectId } from 'mongodb';
-import { openingPhase, durationMs, expired, deadlineTransition, lockCode, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
+import { openingPhase, durationMs, expired, deadlineTransition, expirationTransition, lockCode, reconnectTransition, publicInterview, type Interview } from '../src/modules/interviews/state.js';
 const now = new Date('2026-01-01T00:00:00Z');
 const row: Interview & { _id: ObjectId } = {
   _id: new ObjectId(), userId:'user', requestId:'request', selection:{ topicSlug:'javascript', kind:'coding', difficulty:'hard', language:'english' },
@@ -80,4 +80,29 @@ it('records scheduled completion when both coding and follow-up deadlines elapse
 });
 it('records termination timestamp when connection allowance is exceeded',()=>{
  const later=new Date(now.getTime()+41000);expect(reconnectTransition({...row,lastSeenAt:now},later)?.finishedAt).toEqual(later);
+});
+
+describe('Expiration precedence',()=>{
+ it('preserves a completed follow-up even after the reconnect allowance expires',()=>{
+  const followup:Interview={...row,...lockCode(now,'user_submitted'),status:'followup',lastSeenAt:now};
+  expect(expirationTransition(followup,new Date(now.getTime()+360000))).toMatchObject({status:'submitted',active:false,finishedAt:followup.deadline});
+ });
+ it('preserves scheduled theory completion on a late read',()=>{
+  const theory:Interview={...row,selection:{...row.selection,kind:'theory'},lastSeenAt:now};
+  expect(expirationTransition(theory,new Date(now.getTime()+60000))).toMatchObject({status:'submitted',finishedAt:theory.deadline});
+ });
+ it('preserves the introduction expiry reason',()=>{
+  const intro:Interview={...row,status:'introduction',lastSeenAt:now};
+  expect(expirationTransition(intro,new Date(now.getTime()+60000))).toMatchObject({status:'terminated',reason:'introduction_expired',finishedAt:intro.deadline});
+ });
+ it('still terminates a disconnected interview before its deadline',()=>{
+  const active={...row,lastSeenAt:now,deadline:new Date(now.getTime()+600000)};
+  expect(expirationTransition(active,new Date(now.getTime()+41000))).toMatchObject({status:'terminated',reason:'connection_lost'});
+ });
+ it('still offers an extension for a connected coding interview',()=>{
+  expect(expirationTransition({...row,lastSeenAt:now},row.deadline)).toMatchObject({status:'extension_offer'});
+ });
+ it('does not change an already inactive interview',()=>{
+  expect(expirationTransition({...row,active:false,status:'submitted',lastSeenAt:now},new Date(now.getTime()+60000))).toBeNull();
+ });
 });

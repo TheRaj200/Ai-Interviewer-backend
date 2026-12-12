@@ -86,3 +86,12 @@ export function reconnectTransition(row: Interview, now: Date): Partial<Intervie
   if (gap>RECONNECT_MS || total>TOTAL_RECONNECT_MS) return {status:'terminated',active:false,reason:'connection_lost',finishedAt:now,question:null,draft:''};
   return {lastSeenAt:now,reconnectUsedMs:total};
 }
+
+// Resolve deadlines before reconnect loss when the scheduled interview has
+// already finished; a late history/read request must not erase a completed attempt.
+export function expirationTransition(row: Interview, now: Date): Partial<Interview> | null {
+  const deadline = deadlineTransition(row, now);
+  if (deadline?.active === false) return deadline;
+  const reconnect = reconnectTransition(row, now);
+  return reconnect?.status === 'terminated' ? reconnect : deadline;
+}
