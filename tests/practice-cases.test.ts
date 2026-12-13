@@ -35,3 +35,15 @@ describe('Practice case JSON compatibility',()=>{
   expect(()=>validatePracticeCases(questionInput.parse({...base,samples:[{input:'1.0',expected:'1'}],hiddenTests:[{input:'1e0',expected:'1'}]}))).toThrow();
  });
 });
+
+
+describe('Public practice answer privacy',()=>{
+ it('never exposes the admin reference answer in a public practice response',()=>{
+  const referenceAnswer='PRIVATE_REFERENCE_ANSWER_4821';
+  const published={...base,answer:referenceAnswer,version:1,publishedAt:new Date(),samples:[{input:'1',expected:'2'}],hiddenTests:[{input:'9',expected:'10'}]};
+  const result=publicPractice(published);
+  expect(result).not.toHaveProperty('answer');
+  expect(JSON.stringify(result)).not.toContain(referenceAnswer);
+  expect(result.samples).toEqual([{input:'1',expected:'2'}]);
+ });
+});

@@ -33,8 +33,8 @@ export function validatePracticeCases(content:Content){
  }
 }
 export function publicPractice(published:Content & {version:number;publishedAt:Date}){
- const {topicSlug,title,prompt,answer,difficulty,kind,version,publishedAt}=published;
- return {topicSlug,title,prompt,answer,difficulty,kind,version,publishedAt,samples:published.samples??[]};
+ const {topicSlug,title,prompt,difficulty,kind,version,publishedAt}=published;
+ return {topicSlug,title,prompt,difficulty,kind,version,publishedAt,samples:published.samples??[]};
 }
 type Question = {
   draft: Content;
